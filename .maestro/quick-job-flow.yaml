@@ -1,0 +1,23 @@
+appId: com.pinexsystems.pocketos
+---
+- launchApp
+- tapOn:
+    id: "home.newJobButton"
+- tapOn:
+    id: "quickJob.customerNameInput"
+- inputText: "Johan Venter"
+- tapOn:
+    id: "quickJob.customerPhoneInput"
+- inputText: "0731234567"
+- tapOn:
+    id: "quickJob.date.today"
+- tapOn:
+    id: "quickJob.titleInput"
+- inputText: "Geyser check"
+- tapOn:
+    id: "quickJob.saveButton"
+- assertVisible: "Saved on this phone"
+- tapOn:
+    id: "quickJob.success.homeButton"
+- assertVisible:
+    id: "home.todayJobCard"

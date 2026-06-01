@@ -1,0 +1,117 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { StyleSheet, View } from "react-native";
+import { Badge } from "@/src/components/Badge";
+import { Button } from "@/src/components/Button";
+import { Card } from "@/src/components/Card";
+import { Screen } from "@/src/components/Screen";
+import { Text } from "@/src/components/Text";
+import { getBusinessPack } from "@/src/businessPacks";
+import { useApp } from "@/src/state/AppContext";
+import { spacing } from "@/src/theme";
+import { formatDate, formatMoney } from "@/src/utils/format";
+
+export default function CustomerDetail() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { state } = useApp();
+  const customer = state.customers.find((item) => item.id === id);
+  const jobs = state.jobs.filter((job) => job.customerId === id);
+  const quotes = state.quotes.filter((quote) => quote.customerId === id);
+  const invoices = state.invoices.filter((invoice) => invoice.customerId === id);
+  const rememberItems = state.rememberItems.filter((item) => item.customerId === id && item.userId === state.currentUser.id);
+  const assets = state.assets.filter((asset) => asset.customerId === id && asset.userId === state.currentUser.id);
+  const businessPack = getBusinessPack(state.profile.businessType);
+
+  if (!customer) {
+    return (
+      <Screen>
+        <Text tone="headline">Customer not found</Text>
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <Text tone="label">Customer detail</Text>
+      <Text tone="headline">{customer.name}</Text>
+      <Card>
+        <Text>{customer.phone}</Text>
+        <Text>{customer.whatsapp}</Text>
+        <Text>{customer.email}</Text>
+        <Text tone="muted">{customer.address}</Text>
+        <Text>{customer.notes}</Text>
+      </Card>
+
+      <Card>
+        <Text tone="title">Remember Book</Text>
+        <Text tone="muted">Saved notes, prices, warranties, and items linked to this customer.</Text>
+        {rememberItems.length ? rememberItems.map((item) => (
+          <View key={item.id} style={styles.row}>
+            <View style={styles.grow}>
+              <Text>{item.title}</Text>
+              <Text tone="muted">{item.description || item.type.replace("_", " ")}</Text>
+            </View>
+            <Badge label={item.type.replace("_", " ")} tone="neutral" />
+          </View>
+        )) : <Text tone="muted">No customer notes saved yet.</Text>}
+        <Button title="Add customer note" icon="bookmark-outline" variant="secondary" onPress={() => router.push(`/remember/add?type=customer_note&customerId=${customer.id}` as never)} />
+      </Card>
+
+      <Card>
+        <Text tone="title">{businessPack.assetPluralLabel}</Text>
+        {assets.length ? assets.map((asset) => (
+          <View key={asset.id} style={styles.row}>
+            <View style={styles.grow}>
+              <Text>{asset.name}</Text>
+              <Text tone="muted">{[asset.make, asset.model, asset.registrationNumber || asset.serialNumber].filter(Boolean).join(" - ") || asset.type}</Text>
+            </View>
+            <Badge label={asset.type} tone="neutral" />
+          </View>
+        )) : <Text tone="muted">No {businessPack.assetPluralLabel.toLowerCase()} saved yet. Add one when creating a job.</Text>}
+      </Card>
+
+      <Card>
+        <Text tone="title">Job history</Text>
+        {jobs.length ? jobs.map((job) => (
+          <View key={job.id} style={styles.row}>
+            <View style={styles.grow}>
+              <Text>{job.title}</Text>
+              <Text tone="muted">{formatDate(job.dueDate)} - {formatMoney(job.price)}</Text>
+            </View>
+            <Badge label={job.status} />
+          </View>
+        )) : <Text tone="muted">No jobs yet.</Text>}
+      </Card>
+
+      <Card>
+        <Text tone="title">Quote history</Text>
+        {quotes.length ? quotes.map((quote) => (
+          <View key={quote.id} style={styles.row}>
+            <Text>{formatMoney(quote.total)}</Text>
+            <Badge label={quote.status} tone="warning" />
+          </View>
+        )) : <Text tone="muted">No quotes yet.</Text>}
+      </Card>
+
+      <Card>
+        <Text tone="title">Invoice history</Text>
+        {invoices.length ? invoices.map((invoice) => (
+          <View key={invoice.id} style={styles.row}>
+            <Text>{formatMoney(invoice.total)}</Text>
+            <Badge label={invoice.status} tone={invoice.status === "Paid" ? "success" : "danger"} />
+          </View>
+        )) : <Text tone="muted">No invoices yet.</Text>}
+      </Card>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: spacing.sm
+  },
+  grow: {
+    flex: 1
+  }
+});

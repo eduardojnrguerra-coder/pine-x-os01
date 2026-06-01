@@ -1,0 +1,15 @@
+appId: com.pinexsystems.pocketos
+---
+- launchApp
+- tapOn: "Settings"
+- tapOn:
+    id: "settings.qaTestingButton"
+- tapOn:
+    id: "qa.createCompletedJobButton"
+- tapOn:
+    id: "qa.backButton"
+- tapOn: "Home"
+- assertVisible:
+    id: "home.smartAction.create_invoice"
+- tapOn:
+    id: "home.smartAction.create_invoice.button"

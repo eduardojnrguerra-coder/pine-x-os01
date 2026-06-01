@@ -1,0 +1,20 @@
+appId: com.pinexsystems.pocketos
+---
+- launchApp
+- tapOn:
+    id: "home.todayJobCard"
+- assertVisible:
+    id: "jobDetail.markDoneButton"
+- tapOn:
+    id: "jobDetail.addUpdateButton"
+- tapOn:
+    id: "jobDetail.checklistItem"
+- tapOn:
+    id: "jobDetail.markDoneButton"
+- tapOn: "Not now"
+- assertVisible:
+    id: "jobDetail.smartCreateInvoiceButton"
+- tapOn:
+    id: "jobDetail.backButton"
+- assertNotVisible:
+    id: "home.todayJob.markDoneButton"

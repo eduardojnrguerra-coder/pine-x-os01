@@ -1,0 +1,64 @@
+{
+  "expo": {
+    "name": "Pine X Pocket OS",
+    "slug": "pine-x-pocket-os",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "jsEngine": "jsc",
+    "scheme": "pinexpocketos",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.pinexsystems.pocketos",
+      "infoPlist": {
+        "NSUserNotificationsUsageDescription": "Pine X Pocket OS uses reminders for jobs, follow-ups, invoices, and daily business summaries.",
+        "NSPhotoLibraryUsageDescription": "Pine X Pocket OS lets you choose a business logo from your photo library.",
+        "NSContactsUsageDescription": "Allow Pine X Pocket OS to access contacts so you can import clients and save business contacts.",
+        "NSCalendarsUsageDescription": "Allow Pine X Pocket OS to add jobs to your calendar.",
+        "NSCalendarsFullAccessUsageDescription": "Allow Pine X Pocket OS to add and update job events in your calendar."
+      }
+    },
+    "android": {
+      "package": "com.pinexsystems.pocketos",
+      "permissions": [
+        "POST_NOTIFICATIONS",
+        "READ_CONTACTS",
+        "WRITE_CONTACTS",
+        "READ_CALENDAR",
+        "WRITE_CALENDAR"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#0F2D22"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-notifications",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Allow Pine X Pocket OS to access contacts so you can import clients and save business contacts."
+        }
+      ],
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Allow Pine X Pocket OS to add jobs to your calendar."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": ""
+      }
+    }
+  }
+}

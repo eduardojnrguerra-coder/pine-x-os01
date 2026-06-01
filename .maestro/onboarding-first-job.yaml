@@ -1,0 +1,34 @@
+appId: com.pinexsystems.pocketos
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "onboarding.startButton"
+- tapOn:
+    id: "onboarding.trade.mechanic"
+- tapOn:
+    id: "onboarding.trade.nextButton"
+- tapOn:
+    id: "onboarding.profile.ownerNameInput"
+- inputText: "Eduard"
+- tapOn:
+    id: "onboarding.profile.businessNameInput"
+- inputText: "Pine QA Motors"
+- tapOn:
+    id: "onboarding.profile.addFirstJobButton"
+- tapOn:
+    id: "onboarding.firstJob.customerNameInput"
+- inputText: "Naledi Mokoena"
+- tapOn:
+    id: "onboarding.firstJob.customerPhoneInput"
+- inputText: "0731234567"
+- tapOn:
+    id: "onboarding.firstJob.date.today"
+- tapOn:
+    id: "onboarding.firstJob.saveButton"
+- tapOn:
+    id: "onboarding.notifications.notNowButton"
+- assertVisible:
+    id: "home.newJobButton"
+- assertVisible:
+    id: "home.todayJobCard"

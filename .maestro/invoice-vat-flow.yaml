@@ -1,0 +1,22 @@
+appId: com.pinexsystems.pocketos
+---
+- launchApp
+- tapOn: "Money"
+- tapOn:
+    id: "money.createInvoiceButton"
+- tapOn:
+    id: "document.type.invoice"
+- tapOn:
+    id: "document.vatToggle"
+- tapOn:
+    id: "document.vatNumberInput"
+- inputText: "4123456789"
+- assertVisible: "VAT 15%"
+- tapOn:
+    id: "document.vatToggle"
+- assertVisible: "VAT not charged"
+- tapOn:
+    id: "document.discountInput"
+- eraseText
+- inputText: "999999"
+- assertNotVisible: "-R"

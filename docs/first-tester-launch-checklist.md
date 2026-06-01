@@ -1,0 +1,28 @@
+# First Tester Launch Checklist
+
+- Onboarding works from a clean install.
+- User can choose industry/business type.
+- First job can be created in under 60 seconds.
+- Mechanic/workshop pack shows vehicle and workshop fields.
+- Calendar view works for created jobs.
+- Assistant works and falls back safely if AI fails.
+- AI usage count increases after assistant use.
+- AI usage limits show clear upgrade prompts.
+- Subscription screen shows Free, Starter, Pro, Team, and Founding 100.
+- Upgrade interest is saved locally.
+- Founding 100 request is saved locally.
+- Beta feedback screen works.
+- Setup help request is saved locally.
+- Tester Tools can switch plan states in development.
+- Sensitive import warning works.
+- Free import stays limited and safe.
+- No real payments are charged.
+- No API keys are exposed in the mobile app.
+- No sensitive data appears in debug logs.
+- Demo data can be reset.
+- Basic job creation works offline.
+- Pine X branding appears on Free documents.
+- Starter or higher can remove Pine X branding.
+- UserId/businessId scoping is respected.
+- `npm run typecheck` passes.
+- `npm run build` passes.

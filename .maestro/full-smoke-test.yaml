@@ -1,0 +1,10 @@
+appId: com.pinexsystems.pocketos
+---
+- runFlow: onboarding-first-job.yaml
+- runFlow: quick-job-flow.yaml
+- runFlow: job-detail-flow.yaml
+- runFlow: invoice-vat-flow.yaml
+- runFlow: assistant-flow.yaml
+- tapOn: "Settings"
+- tapOn: "Grow With Pine X Systems"
+- assertVisible: "Pocket OS runs your day."

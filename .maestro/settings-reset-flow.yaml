@@ -1,0 +1,16 @@
+appId: com.pinexsystems.pocketos
+---
+- launchApp
+- tapOn: "Settings"
+- tapOn:
+    id: "settings.qaTestingButton"
+- assertVisible:
+    id: "qa.appStateCard"
+- tapOn:
+    id: "qa.seedDemoDataButton"
+- tapOn:
+    id: "qa.clearDemoDataButton"
+- tapOn:
+    id: "qa.backButton"
+- tapOn:
+    id: "settings.resetDemoDataButton"
