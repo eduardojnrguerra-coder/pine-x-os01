@@ -1,14 +1,20 @@
 import { useEffect } from "react";
-import { Alert, Linking, Pressable, StyleSheet, View } from "react-native";
+import { Alert, Linking, Pressable, Share, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { Badge } from "@/src/components/Badge";
 import { Button } from "@/src/components/Button";
 import { Card } from "@/src/components/Card";
+import { HelpIcon } from "@/src/components/help/HelpIcon";
 import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
 import { getSmartActionCards } from "@/src/lib/automations";
+import { homeSyncLabel } from "@/src/lib/sync/syncStatus";
 import { trackEvent } from "@/src/lib/analytics/analytics";
+import { trackSafeEvent } from "@/src/lib/analytics/track";
+import { trackGrowthEvent } from "@/src/lib/analytics/growthEvents";
+import { getBetaProgress } from "@/src/lib/beta";
 import { useApp } from "@/src/state/AppContext";
+import { mergePublicProfileWithBusinessProfile, publicProfileShareMessage } from "@/src/lib/growth/publicBusinessProfile";
 import { colors, spacing } from "@/src/theme";
 import { SmartActionCard } from "@/src/types/automations";
 import { formatDate, formatMoney, isToday } from "@/src/utils/format";
@@ -31,15 +37,46 @@ function phoneLink(phone?: string) {
 }
 
 export default function Home() {
-  const { state, saveStatus, updateJobStatus } = useApp();
+  const { state, saveStatus, updateJobStatus, saveShareEvent } = useApp();
   const todayJobs = state.jobs.filter((job) => isToday(job.dueDate));
   const recentCustomers = state.customers.slice(0, 5);
   const documents = state.documents ?? [];
   const unpaidDocuments = documents.filter((document) => document.type !== "Quote" && (document.status === "sent" || document.status === "overdue"));
   const automationScan = getSmartActionCards(state, state.automations);
+  const now = new Date();
+  const jobsNeedingAction = state.jobs.filter((job) => {
+    const due = new Date(job.dueDate);
+    const isOverdue = due < now && job.status !== "Completed" && job.status !== "Paid" && !isToday(job.dueDate);
+    const isCompletedNotInvoiced = job.status === "Completed" && job.paymentStatus !== "Paid";
+    const isAwaitingPayment = job.paymentStatus === "Unpaid";
+    const isTodayWork = isToday(job.dueDate);
+    const isMissingQuote = !job.quoteId && job.status !== "Completed" && job.status !== "Paid";
+    return isTodayWork || isOverdue || isMissingQuote || isCompletedNotInvoiced || isAwaitingPayment;
+  }).slice(0, 4);
   const followUpsDue = automationScan.cards.filter((card) => card.kind.includes("follow") || card.kind === "payment_reminder").length;
   const todayText = new Intl.DateTimeFormat("en-ZA", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
   const setupComplete = state.setupTasks.every((task) => task.status === "complete");
+  const betaProgress = getBetaProgress(state);
+  const publicProfile = mergePublicProfileWithBusinessProfile(state.publicBusinessProfile, state.profile, state.currentUser.id, state.businessId);
+  const activationItems = [
+    { label: "Add your business name", done: Boolean(state.profile.businessName), route: "/settings/business-details" },
+    { label: "Create your first customer", done: state.customers.length > 0, route: "/customers/add" },
+    { label: "Create your first job", done: state.jobs.length > 0, route: "/jobs/add" },
+    { label: "Send your first quote or invoice", done: state.documents.length > 0, route: "/documents/create" },
+    { label: "See Money Waiting", done: automationScan.moneyWaiting > 0 || state.documents.length > 0 || automationScan.completedJobsNotInvoiced > 0, route: "/(tabs)/money" },
+    { label: "Share your business card", done: state.shareEvents.some((event) => event.type === "business_card"), route: "/settings/public-business-profile" }
+  ];
+  const activationDone = activationItems.filter((item) => item.done).length;
+  const hasFirstWorkValue = state.jobs.length > 0 || state.documents.length > 0;
+  const aiSuggestion = automationScan.completedJobsNotInvoiced > 0
+    ? { text: `You have ${automationScan.completedJobsNotInvoiced} completed job${automationScan.completedJobsNotInvoiced === 1 ? "" : "s"} that ${automationScan.completedJobsNotInvoiced === 1 ? "is" : "are"} not invoiced yet.`, button: "Send invoices", route: "/documents/create" }
+    : automationScan.unpaidInvoices > 0
+      ? { text: `You have ${automationScan.unpaidInvoices} unpaid invoice${automationScan.unpaidInvoices === 1 ? "" : "s"} to follow up.`, button: "Send reminders", route: "/(tabs)/money" }
+      : automationScan.quotesWaiting > 0
+        ? { text: `You have ${automationScan.quotesWaiting} quote${automationScan.quotesWaiting === 1 ? "" : "s"} waiting for follow-up.`, button: "Follow up", route: "/(tabs)/money" }
+        : todayJobs.length > 0
+          ? { text: `You have ${todayJobs.length} job${todayJobs.length === 1 ? "" : "s"} on today.`, button: "View today", route: "/(tabs)/jobs" }
+          : { text: "No urgent money items yet. Add today's first job when a customer calls.", button: "New Job", route: "/jobs/add" };
 
   useEffect(() => {
     automationScan.cards.forEach((card) => {
@@ -52,8 +89,21 @@ export default function Home() {
     trackEvent("job_marked_done", { screen: "home", entityType: "job" }).catch(() => undefined);
     Alert.alert("Job done", "Send invoice now?", [
       { text: "Not now", style: "cancel" },
+      { text: "Ask for review", onPress: () => router.push(`/review-request?jobId=${jobId}` as never) },
       { text: "Create invoice", onPress: () => router.push("/documents/create" as never) }
     ]);
+  }
+
+  function shareBusinessCard() {
+    const message = publicProfileShareMessage(publicProfile);
+    Share.share({ message }).catch(() => undefined);
+    saveShareEvent({ type: "business_card", target: publicProfile.slug, channel: "share_sheet" });
+    trackGrowthEvent("business_card_shared", { screen: "home", source: "business_card", plan: state.currentPlan }).catch(() => undefined);
+  }
+
+  function openMoneyWaiting() {
+    trackSafeEvent("money_waiting_viewed", { screen: "home", entityType: "growth" }).catch(() => undefined);
+    router.push("/(tabs)/money" as never);
   }
 
   function handleSmartAction(card: SmartActionCard) {
@@ -95,99 +145,75 @@ export default function Home() {
           <Text tone="headline">{greeting()}, {state.profile.ownerName || "there"}</Text>
           <Text tone="muted">Here's what needs attention today.</Text>
           <Text tone="muted">{state.profile.businessName || "Your business"} - {todayText}</Text>
+          {state.auth.mode === "demo" ? <Badge label="Demo mode" tone="neutral" /> : null}
         </View>
-        <Text tone="muted">{saveLabel(saveStatus)}</Text>
+        <Text tone="muted">{saveStatus === "saving" ? saveLabel(saveStatus) : homeSyncLabel(state)}</Text>
       </View>
 
-      <Button title="+ New Job" icon="add-circle-outline" testID="home.newJobButton" onPress={() => router.push("/jobs/add")} style={styles.newJobButton} />
-      <Button title="Smart Search" icon="search-outline" variant="secondary" onPress={() => router.push("/search" as never)} />
-
-      <Card style={styles.flowCard}>
-        <Text tone="label" style={styles.flowLabel}>Job to cash</Text>
-        <View style={styles.flowRow}>
-          {["New job", "Scheduled", "Done", "Invoice", "Paid"].map((item, index) => (
-            <View key={item} style={styles.flowStep}>
-              <View style={[styles.flowDot, index <= 1 && styles.flowDotActive]} />
-              <Text style={styles.flowText}>{item}</Text>
-            </View>
-          ))}
+      {activationDone < activationItems.length ? (
+      <Card>
+        <View style={styles.sectionHeader}>
+          <View style={styles.grow}>
+            <Text tone="title">Your business OS is getting ready</Text>
+            <Text tone="muted">{activationDone}/6 complete</Text>
+          </View>
+          <Badge label={`${Math.round((activationDone / activationItems.length) * 100)}% ready`} tone={activationDone >= activationItems.length ? "success" : "neutral"} />
         </View>
+        <Text tone="muted">Start with work and money. You can add logo, VAT, automations, and advanced settings later.</Text>
+        {hasFirstWorkValue ? (
+          <View style={styles.activationWin}>
+            <Text tone="title">Nice. Pocket OS can now help you track work and money waiting.</Text>
+          </View>
+        ) : null}
+        {activationItems.map((item) => (
+          <Pressable key={item.label} style={styles.activationRow} onPress={() => router.push(item.route as never)}>
+            <Badge label={item.done ? "Done" : "Next"} tone={item.done ? "success" : "warning"} />
+            <Text style={styles.activationText}>{item.label}</Text>
+          </Pressable>
+        ))}
       </Card>
+      ) : null}
 
-      <Card style={styles.nextCard}>
-        <Text tone="title">Do This Next</Text>
-        {!setupComplete ? (
-          <ActionCard
-            title="Finish your setup"
-            copy="Business details, imports, calendar, reminders, invoices, and assistant style are all in one place."
-            button="Setup Centre"
-            icon="list-outline"
-            onPress={() => router.push("/settings/setup-centre" as never)}
-          />
-        ) : null}
-        {automationScan.cards.length ? automationScan.cards.map((card) => (
-          <ActionCard
-            key={card.id}
-            testID={`home.smartAction.${card.kind}`}
-            title={card.title}
-            copy={card.text}
-            button={card.buttonLabel}
-            icon={card.icon}
-            onPress={() => handleSmartAction(card)}
-          />
-        )) : null}
-        {!state.customers.length ? (
-          <ActionCard
-            title="Import your client list"
-            copy="Bring in your existing customers so Pocket OS can help you follow up."
-            button="Import Clients"
-            icon="cloud-upload-outline"
-            onPress={() => router.push("/settings/import-data" as never)}
-          />
-        ) : null}
-        {!state.jobs.length ? (
-          <ActionCard
-            title="Add or import current jobs"
-            copy="Start with today's work, or paste a list of open jobs."
-            button="Import Jobs"
-            icon="briefcase-outline"
-            onPress={() => router.push("/settings/import-data" as never)}
-          />
-        ) : null}
-        {!state.automations.some((automation) => automation.enabled) ? (
-          <ActionCard
-            title="Turn on quote follow-ups"
-            copy="Pocket OS can remind you before work goes cold."
-            button="Setup Automations"
-            icon="sparkles-outline"
-            onPress={() => router.push("/settings/automation-setup" as never)}
-          />
-        ) : null}
-        {state.customers.length && !state.jobs.length ? (
-          <ActionCard
-            title="Follow up old clients"
-            copy="You have clients saved. Start with a quick follow-up."
-            button="View Clients"
-            icon="people-outline"
-            onPress={() => router.push("/(tabs)/customers" as never)}
-          />
-        ) : null}
-        {!automationScan.cards.length && state.customers.length && state.jobs.length ? (
-          <ActionCard
-            title="You're clear for now"
-            copy="Add the next job when someone calls or WhatsApps."
-            button="New job"
-            icon="add-circle-outline"
-            onPress={() => router.push("/jobs/add")}
-          />
-        ) : null}
-      </Card>
+      {state.betaUser?.status === "active" ? (
+        <Card>
+          <View style={styles.sectionHeader}>
+            <View style={styles.grow}>
+              <Text tone="label">Closed Beta</Text>
+              <Text tone="title">You're testing an early version of Pine X Pocket OS.</Text>
+              <Text tone="muted">Your feedback will help shape the app before public launch.</Text>
+            </View>
+            <Badge label={`Beta setup: ${betaProgress.complete}/${betaProgress.total}`} tone={betaProgress.isComplete ? "success" : "warning"} />
+          </View>
+          {betaProgress.items.slice(0, 4).map((item) => (
+            <Pressable
+              key={item.id}
+              style={styles.activationRow}
+              onPress={() => {
+                trackSafeEvent("beta_checklist_started", { screen: "home", status: item.id }).catch(() => undefined);
+                router.push(item.route as never);
+              }}
+            >
+              <Badge label={item.done ? "Done" : "Try"} tone={item.done ? "success" : "neutral"} />
+              <Text style={styles.activationText}>{item.label}</Text>
+            </Pressable>
+          ))}
+          <View style={styles.jobActions}>
+            <Button title="Send Feedback" icon="send-outline" variant="secondary" onPress={() => router.push("/settings/beta-feedback" as never)} />
+            {betaProgress.complete >= 7 ? <Button title="Beta Exit Survey" icon="clipboard-outline" variant="secondary" onPress={() => router.push("/settings/beta-exit-survey" as never)} /> : null}
+            {betaProgress.isComplete ? <Button title="Join Founding 100" icon="ribbon-outline" onPress={() => router.push("/settings/founding-offer" as never)} /> : null}
+          </View>
+        </Card>
+      ) : null}
 
       <Card>
         <View style={styles.sectionHeader}>
-          <Text tone="title">Today's Work</Text>
+          <View style={styles.grow}>
+            <Text tone="headline">Today</Text>
+            <Text tone="muted">Jobs, reminders, and follow-ups for today.</Text>
+          </View>
           <Badge label={todayJobs.length ? `${todayJobs.length} today` : "None"} tone={todayJobs.length ? "success" : "neutral"} />
         </View>
+        {followUpsDue ? <Text tone="muted">{followUpsDue} follow-up{followUpsDue === 1 ? "" : "s"} need attention.</Text> : <Text tone="muted">No follow-ups due right now.</Text>}
         {todayJobs.length ? (
           todayJobs.map((job) => {
             const customer = state.customers.find((item) => item.id === job.customerId);
@@ -227,41 +253,69 @@ export default function Home() {
       </Card>
 
       <Card style={styles.moneyCard}>
-        <Text tone="label" style={styles.moneyLabel}>Money Recovery Engine</Text>
+        <View style={styles.helpHeader}>
+          <Text tone="label" style={styles.moneyLabel}>Money Waiting</Text>
+          <HelpIcon articleId="money_waiting" />
+        </View>
         <Text tone="headline" style={styles.moneyText}>{formatMoney(automationScan.moneyWaiting)} waiting</Text>
-        <Text style={styles.moneyText}>Forgotten money, quote follow-ups, and done jobs that still need invoices.</Text>
-        <MoneyRecoveryRow label={`${automationScan.unpaidInvoices} unpaid invoice${automationScan.unpaidInvoices === 1 ? "" : "s"}`} action="Send Reminder" onPress={() => router.push("/(tabs)/money" as never)} />
-        <MoneyRecoveryRow label={`${automationScan.completedJobsNotInvoiced} completed job${automationScan.completedJobsNotInvoiced === 1 ? "" : "s"} not invoiced`} action="Create Invoice" onPress={() => router.push("/documents/create" as never)} />
-        <MoneyRecoveryRow label={`${automationScan.quotesWaiting} quote${automationScan.quotesWaiting === 1 ? "" : "s"} need follow-up`} action="Follow Up Quote" onPress={() => router.push("/(tabs)/money" as never)} />
-        <MoneyRecoveryRow label={`${automationScan.clientsToFollowUp} client${automationScan.clientsToFollowUp === 1 ? "" : "s"} could be rebooked`} action="Message Client" onPress={() => router.push("/(tabs)/customers" as never)} />
+        <Text style={styles.moneyText}>Unpaid invoices, old quotes, and completed jobs you can still turn into cash.</Text>
+        <MoneyRecoveryRow label={`${automationScan.unpaidInvoices} unpaid invoice${automationScan.unpaidInvoices === 1 ? "" : "s"}`} action="Send Reminder" onPress={() => {
+          trackGrowthEvent("first_money_waiting_action", { screen: "home", source: "unpaid_invoice" }).catch(() => undefined);
+          openMoneyWaiting();
+        }} />
+        <MoneyRecoveryRow label={`${automationScan.completedJobsNotInvoiced} completed job${automationScan.completedJobsNotInvoiced === 1 ? "" : "s"} not invoiced`} action="Create Invoice" onPress={() => {
+          trackGrowthEvent("first_money_waiting_action", { screen: "home", source: "completed_job" }).catch(() => undefined);
+          router.push("/documents/create" as never);
+        }} />
+        <MoneyRecoveryRow label={`${automationScan.quotesWaiting} quote${automationScan.quotesWaiting === 1 ? "" : "s"} need follow-up`} action="Follow Up Quote" onPress={() => {
+          trackGrowthEvent("first_money_waiting_action", { screen: "home", source: "quote_follow_up" }).catch(() => undefined);
+          router.push("/(tabs)/money" as never);
+        }} />
+        <MoneyRecoveryRow label={`${automationScan.clientsToFollowUp} client${automationScan.clientsToFollowUp === 1 ? "" : "s"} could be rebooked`} action="Message Client" onPress={() => {
+          trackGrowthEvent("first_money_waiting_action", { screen: "home", source: "client_follow_up" }).catch(() => undefined);
+          router.push("/(tabs)/customers" as never);
+        }} />
       </Card>
 
       <Card>
         <View style={styles.sectionHeader}>
           <View style={styles.grow}>
-            <Text tone="title">Business Pulse</Text>
-            <Text tone="muted">Small things that can cost you money.</Text>
+            <Text tone="headline">Jobs Needing Action</Text>
+            <Text tone="muted">Scheduled today, overdue, missing quote, done but not invoiced, or awaiting payment.</Text>
           </View>
-          <Button title="Open" icon="pulse-outline" size="small" variant="secondary" onPress={() => router.push("/business-pulse" as never)} />
+          <Badge label={String(jobsNeedingAction.length)} tone={jobsNeedingAction.length ? "warning" : "neutral"} />
         </View>
-        <Pulse label="Jobs waiting" value={state.jobs.filter((job) => job.status !== "Completed" && job.status !== "Paid").length} />
-        <Pulse label="Quotes not followed up" value={automationScan.quotesWaiting} />
-        <Pulse label="Invoices unpaid" value={automationScan.unpaidInvoices} />
-        <Pulse label="Done jobs not invoiced" value={automationScan.completedJobsNotInvoiced} />
-        <Pulse label="Clients to follow up" value={automationScan.clientsToFollowUp} />
-        <Pulse label="Follow-ups due" value={followUpsDue} />
+        {jobsNeedingAction.length ? jobsNeedingAction.map((job) => (
+          <Pressable key={job.id} style={styles.actionJobRow} onPress={() => router.push(`/jobs/${job.id}` as never)}>
+            <View style={styles.grow}>
+              <Text tone="title">{job.title}</Text>
+              <Text tone="muted">{job.customerName || "Customer"} - {job.status}</Text>
+            </View>
+            <Button title={job.status === "Completed" ? "Invoice" : "View"} icon="arrow-forward-outline" size="small" variant="secondary" onPress={() => router.push(job.status === "Completed" ? "/documents/create" as never : `/jobs/${job.id}` as never)} />
+          </Pressable>
+        )) : (
+          <View style={styles.empty}>
+            <Text tone="title">Nothing urgent.</Text>
+            <Text tone="muted">Jobs that need quotes, invoices, payment, or follow-up will show here.</Text>
+          </View>
+        )}
       </Card>
 
-      {recentCustomers.length ? (
-        <Card>
-          <Text tone="title">Recent Customers</Text>
-          <View style={styles.customerRow}>
-            {recentCustomers.map((customer) => (
-              <Button key={customer.id} title={customer.name} icon="person-outline" variant="secondary" size="small" onPress={() => router.push("/jobs/add")} />
-            ))}
-          </View>
-        </Card>
-      ) : null}
+      <Card>
+        <Text tone="headline">Quick Actions</Text>
+        <View style={styles.quickGrid}>
+          <Button title="New Job" icon="add-circle-outline" onPress={() => router.push("/jobs/add")} style={styles.quickButton} />
+          <Button title="New Customer" icon="person-add-outline" variant="secondary" onPress={() => router.push("/customers/add")} style={styles.quickButton} />
+          <Button title="New Quote" icon="document-text-outline" variant="secondary" onPress={() => router.push("/documents/create?type=quote" as never)} style={styles.quickButton} />
+          <Button title="New Invoice" icon="receipt-outline" variant="secondary" onPress={() => router.push("/documents/create?type=invoice" as never)} style={styles.quickButton} />
+        </View>
+      </Card>
+
+      <Card style={styles.aiCard}>
+        <Text tone="label" style={styles.aiLabel}>AI Next Best Action</Text>
+        <Text tone="title" style={styles.aiText}>{aiSuggestion.text}</Text>
+        <Button title={aiSuggestion.button} icon="sparkles-outline" variant="secondary" onPress={() => router.push(aiSuggestion.route as never)} />
+      </Card>
 
       {(unpaidDocuments.length >= 3 || state.jobs.length >= 8) ? (
         <Card style={styles.systemsCard}>
@@ -352,6 +406,28 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     textAlign: "center"
   },
+  activationRow: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingVertical: spacing.sm
+  },
+  activationText: {
+    flex: 1,
+    color: colors.ink,
+    fontSize: 16,
+    fontWeight: "800"
+  },
+  activationWin: {
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#CFE5D5",
+    backgroundColor: "#F2FAF4",
+    padding: spacing.md
+  },
   sectionHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -398,6 +474,40 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: "rgba(255,255,255,0.18)",
     paddingTop: spacing.sm
+  },
+  helpHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md
+  },
+  actionJobRow: {
+    minHeight: 64,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingVertical: spacing.sm
+  },
+  quickGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm
+  },
+  quickButton: {
+    flexGrow: 1,
+    minWidth: "46%"
+  },
+  aiCard: {
+    backgroundColor: "#F7F6F2",
+    borderColor: "#DFDAD0"
+  },
+  aiLabel: {
+    color: colors.gold
+  },
+  aiText: {
+    color: colors.ink
   },
   pulseRow: {
     flexDirection: "row",

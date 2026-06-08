@@ -10,7 +10,11 @@ import { chatWithAssistant, getAIModeLabel, getContextIndicator } from "@/src/li
 import { trackEvent } from "@/src/lib/analytics/analytics";
 import { getPlanLimit } from "@/src/lib/billing/usageLimits";
 import { canUseAI } from "@/src/lib/billing/usageLimits";
+import { hasEntitlement } from "@/src/lib/billing/entitlements";
 import { getUsage } from "@/src/lib/billing/usageTracker";
+import { getSmartActionCards } from "@/src/lib/automations";
+import { automationSuggestionCopy, looksLikeCustomAutomationRequest, requestTitleFromMessage } from "@/src/lib/customAutomationRequests";
+import { findHelpArticleForQuestion, helpArticleToPlainText } from "@/src/lib/help/helpArticles";
 import { useApp } from "@/src/state/AppContext";
 import { colors, spacing } from "@/src/theme";
 import { AIChatMessage, AIMemoryType, ExtractedTextJob, SuggestedAIAction } from "@/src/types/ai";
@@ -32,7 +36,58 @@ function dueDateFromText(value?: string) {
   const normalized = value?.toLowerCase().replace("tomorow", "tomorrow") ?? "";
   const date = new Date();
   if (normalized.includes("tomorrow")) date.setDate(date.getDate() + 1);
+  const timeMatch = normalized.match(/\b(?:at\s*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b/);
+  if (timeMatch) {
+    let hours = Number(timeMatch[1]);
+    const minutes = Number(timeMatch[2] ?? "0");
+    const suffix = timeMatch[3];
+    if (suffix === "pm" && hours < 12) hours += 12;
+    if (suffix === "am" && hours === 12) hours = 0;
+    if (normalized.includes("afternoon") && hours < 12) hours += 12;
+    date.setHours(hours, minutes, 0, 0);
+  }
   return date.toISOString();
+}
+
+function looksLikeJobText(value: string) {
+  const text = value.toLowerCase();
+  const hasWork = /\b(job|repair|replace|replacement|service|install|installation|check|diagnostic|diagnostics|leak|geyser|clean|paint|fault|brake|battery)\b/.test(text);
+  const hasWhen = /\b(today|tomorrow|morning|afternoon|evening|\d{1,2}(:\d{2})?\s*(am|pm)?|next week)\b/.test(text);
+  return hasWork && (hasWhen || /\bi have\b|\bgot\b|\bbook\b/.test(text));
+}
+
+function cleanCustomerName(value: string) {
+  return value.replace(/['’]s$/i, "").replace(/s$/i, "").trim();
+}
+
+function extractJobDraftFromText(value: string): ExtractedTextJob {
+  const text = value.trim();
+  const customerMatch = text.match(/\bat\s+([A-Za-z][A-Za-z'’]*)\s+(?:house|home|place|site)\b/i) ?? text.match(/\bfor\s+([A-Za-z][A-Za-z'’]*)\b/i);
+  const customerName = customerMatch ? cleanCustomerName(customerMatch[1]) : "New customer";
+  const phoneMatch = text.match(/(\+?\d[\d\s-]{6,}\d)/);
+  const datePhrase = [
+    text.match(/\btomorrow(?:\s+(?:morning|afternoon|evening))?(?:\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?/i)?.[0],
+    text.match(/\btoday(?:\s+(?:morning|afternoon|evening))?(?:\s+at\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?)?/i)?.[0],
+    text.match(/\bat\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?/i)?.[0]
+  ].filter(Boolean).join(" ");
+  let title = text
+    .replace(/^i\s+(have|got)\s+(a|an)?\s*/i, "")
+    .replace(/\b(today|tomorrow|morning|afternoon|evening)\b.*$/i, "")
+    .replace(/\bat\s+\d{1,2}(?::\d{2})?\s*(am|pm)?\b.*$/i, "")
+    .replace(/\bat\s+[A-Za-z][A-Za-z'’]*\s+(house|home|place|site)\b.*$/i, "")
+    .trim();
+  if (!title || title.length < 3) title = "New job";
+  return {
+    customerName,
+    customerPhone: phoneMatch?.[0]?.replace(/\s+/g, " "),
+    title,
+    jobTitle: title,
+    requestedWork: title,
+    dateTime: datePhrase || text,
+    preferredDate: datePhrase || text,
+    address: customerMatch ? `${cleanCustomerName(customerMatch[1])}'s ${customerMatch[2] ?? "site"}` : "",
+    notes: text
+  };
 }
 
 function isExtractedJob(payload: Record<string, unknown> | undefined): payload is ExtractedTextJob {
@@ -49,6 +104,20 @@ function memoryType(value: unknown): AIMemoryType {
 
 function isRememberDraft(payload: Record<string, unknown> | undefined): payload is RememberDraft {
   return Boolean(payload && typeof payload.title === "string" && typeof payload.description === "string" && typeof payload.type === "string");
+}
+
+function integrationRequestFromText(value: string) {
+  const lower = value.toLowerCase();
+  const provider = ["xero", "zoho", "sage", "quickbooks", "whatsapp", "google calendar", "google business", "payfast", "yoco", "n8n", "zapier", "webhook"].find((item) => lower.includes(item));
+  if (!provider) return undefined;
+  if (!/\b(connect|sync|integrate|integration|automatically|automation|webhook|remind)\b/.test(lower)) return undefined;
+  const label = provider.split(" ").map((part) => part.slice(0, 1).toUpperCase() + part.slice(1)).join(" ");
+  return {
+    provider: label,
+    answer: provider === "whatsapp"
+      ? "Pocket OS can help prepare WhatsApp reminders. Fully automated WhatsApp sending may require a business integration setup."
+      : `${label} sync is a future integration. You can request it from Pine X Systems as a custom integration.`
+  };
 }
 
 type FooterProps = {
@@ -83,6 +152,7 @@ export default function Assistant() {
   const contextIndicator = getContextIndicator(state, input || lastPrompt || "today");
   const usage = getUsage(state);
   const aiLimit = getPlanLimit(state.currentPlan, "aiMessages");
+  const hasProAutomation = hasEntitlement(state, "canUseAdvancedAutomations");
   const keyboardOffset = Platform.OS === "ios" ? 86 : 0;
 
   useEffect(() => {
@@ -94,12 +164,237 @@ export default function Assistant() {
     return () => clearTimeout(timer);
   }, [messages.length, loading, pendingJob, createdJobId, draftPreview, errorMessage]);
 
+  function startLocalAnswer(trimmed: string) {
+    setInput("");
+    setErrorMessage("");
+    setPendingJob(null);
+    setCreatedJobId("");
+    setDraftPreview("");
+    setLastPrompt(trimmed);
+    trackEvent("assistant_message_sent", { screen: "assistant", entityType: "assistant", status: "local_intent" }).catch(() => undefined);
+    addAIChatMessage({ role: "user", content: trimmed });
+  }
+
+  function handleLocalIntent(trimmed: string) {
+    const lower = trimmed.toLowerCase();
+    const helpArticle = findHelpArticleForQuestion(trimmed);
+    if (helpArticle && /\b(how|what|why|help|explain|where|find)\b/.test(lower)) {
+      startLocalAnswer(trimmed);
+      addAIChatMessage({
+        role: "assistant",
+        content: helpArticleToPlainText(helpArticle),
+        suggestedActions: [{
+          id: `action-${Date.now()}`,
+          type: "open_help_article",
+          label: "Open Full Guide",
+          description: helpArticle.shortDescription,
+          payload: { articleId: helpArticle.id }
+        }]
+      });
+      return true;
+    }
+
+    if (looksLikeJobText(trimmed)) {
+      startLocalAnswer(trimmed);
+      const draft = extractJobDraftFromText(trimmed);
+      setPendingJob(draft);
+      addAIChatMessage({
+        role: "assistant",
+        content: "I pulled the job details out of that message. Check them, then create the job.",
+        suggestedActions: [{
+          id: `action-${Date.now()}`,
+          type: "create_job",
+          label: "Create Job",
+          description: "Create this job from the extracted details.",
+          payload: draft
+        }]
+      });
+      return true;
+    }
+
+    if (/\b(who owes|owes me|money waiting|unpaid|overdue invoice|who must pay)\b/.test(lower)) {
+      startLocalAnswer(trimmed);
+      const documents = state.documents ?? [];
+      const unpaidDocuments = documents.filter((document) => document.type !== "Quote" && ["sent", "unpaid", "part_paid", "overdue"].includes(document.status));
+      const overdueDocuments = documents.filter((document) => document.type !== "Quote" && document.status === "overdue");
+      const completedJobs = state.jobs.filter((job) => job.status === "Completed" && !job.invoiceId && job.paymentStatus !== "Paid");
+      const quoteFollowUps = documents.filter((document) => document.type === "Quote" && document.status === "sent");
+      const lines = [
+        unpaidDocuments.length ? `Unpaid invoices: ${unpaidDocuments.map((document) => `${document.customerName} ${document.number}`).join(", ")}` : "Unpaid invoices: none",
+        overdueDocuments.length ? `Overdue invoices: ${overdueDocuments.map((document) => `${document.customerName} ${document.number}`).join(", ")}` : "Overdue invoices: none",
+        completedJobs.length ? `Completed jobs not invoiced: ${completedJobs.map((job) => job.customerName || job.title).join(", ")}` : "Completed jobs not invoiced: none",
+        quoteFollowUps.length ? `Quotes to follow up: ${quoteFollowUps.map((document) => `${document.customerName} ${document.number}`).join(", ")}` : "Quotes to follow up: none"
+      ];
+      addAIChatMessage({
+        role: "assistant",
+        content: lines.join("\n"),
+        suggestedActions: [
+          completedJobs[0] ? { id: `action-${Date.now()}-invoice`, type: "create_invoice", label: "Create Invoice", description: "Create an invoice for completed work.", payload: { jobId: completedJobs[0].id } } : undefined,
+          unpaidDocuments[0] ? { id: `action-${Date.now()}-remind`, type: "send_reminder", label: "Draft Reminder", description: `Draft a payment reminder for ${unpaidDocuments[0].customerName}.`, payload: { invoiceId: unpaidDocuments[0].id } } : undefined,
+          unpaidDocuments[0] ? { id: `action-${Date.now()}-view`, type: "view_invoice", label: "View Invoice", description: "Open the first unpaid invoice.", payload: { invoiceId: unpaidDocuments[0].id } } : undefined
+        ].filter(Boolean) as SuggestedAIAction[]
+      });
+      return true;
+    }
+
+    if (/\b(what should i do|what needs attention|today|next best|next action|do today)\b/.test(lower)) {
+      startLocalAnswer(trimmed);
+      const scan = getSmartActionCards(state, state.automations);
+      const completedJobs = state.jobs.filter((job) => job.status === "Completed" && !job.invoiceId && job.paymentStatus !== "Paid");
+      const todayJobs = state.jobs.filter((job) => {
+        const due = new Date(job.dueDate);
+        const today = new Date();
+        return due.getFullYear() === today.getFullYear() && due.getMonth() === today.getMonth() && due.getDate() === today.getDate();
+      });
+      const answer = completedJobs.length
+        ? `Start here: you have ${completedJobs.length} completed job${completedJobs.length === 1 ? "" : "s"} that need invoices.`
+        : scan.unpaidInvoices
+          ? `Start here: you have ${scan.unpaidInvoices} unpaid invoice${scan.unpaidInvoices === 1 ? "" : "s"} to follow up.`
+          : todayJobs.length
+            ? `Start here: you have ${todayJobs.length} job${todayJobs.length === 1 ? "" : "s"} booked for today.`
+            : "Start here: add the next job when a customer calls or WhatsApps.";
+      addAIChatMessage({
+        role: "assistant",
+        content: answer,
+        suggestedActions: [
+          completedJobs[0] ? { id: `action-${Date.now()}-invoice`, type: "create_invoice", label: "Send Invoice", description: "Create an invoice for completed work.", payload: { jobId: completedJobs[0].id } } : undefined,
+          scan.unpaidInvoices ? { id: `action-${Date.now()}-remind`, type: "send_reminder", label: "Remind Customer", description: "Draft a short payment reminder." } : undefined,
+          todayJobs[0] ? { id: `action-${Date.now()}-job`, type: "view_job", label: "View Job", description: "Open today's first job.", payload: { jobId: todayJobs[0].id } } : undefined,
+          !state.jobs.length ? { id: `action-${Date.now()}-new`, type: "create_job", label: "Create Job", description: "Open a blank job draft.", payload: { customerName: "New customer", title: "New job", notes: "Created from assistant." } } : undefined
+        ].filter(Boolean) as SuggestedAIAction[]
+      });
+      return true;
+    }
+
+    if (/\b(payment reminder|remind customer|whatsapp reminder|draft reminder|write reminder)\b/.test(lower)) {
+      startLocalAnswer(trimmed);
+      const draft = `Hi, friendly reminder that payment is still outstanding. Please let me know once payment has been made. Thank you.`;
+      setDraftPreview(draft);
+      addAIChatMessage({ role: "assistant", content: "Here is a short WhatsApp reminder you can send now.", suggestedActions: [{ id: `action-${Date.now()}`, type: "draft_message", label: "Use Draft", description: draft, payload: { message: draft } }] });
+      return true;
+    }
+
+    if (/\b(write|draft|make professional|customer message|whatsapp message)\b/.test(lower)) {
+      startLocalAnswer(trimmed);
+      const draft = `Hi, thanks for your message. I will check this and get back to you shortly with the next step.`;
+      setDraftPreview(draft);
+      addAIChatMessage({ role: "assistant", content: "I drafted a simple customer message.", suggestedActions: [{ id: `action-${Date.now()}`, type: "draft_message", label: "Use Message", description: draft, payload: { message: draft } }] });
+      return true;
+    }
+
+    if (/\b(create|draft|make)\b.*\b(quote|invoice)\b/.test(lower)) {
+      startLocalAnswer(trimmed);
+      const wantsInvoice = lower.includes("invoice");
+      addAIChatMessage({
+        role: "assistant",
+        content: wantsInvoice ? "I can start an invoice draft now." : "I can start a quote draft now.",
+        suggestedActions: [{
+          id: `action-${Date.now()}`,
+          type: wantsInvoice ? "create_invoice" : "add_remember_to_quote",
+          label: wantsInvoice ? "Create Invoice" : "Create Quote",
+          description: wantsInvoice ? "Open the invoice creator." : "Open the quote creator."
+        }]
+      });
+      return true;
+    }
+
+    if (/\b(reminder|task)\b/.test(lower)) {
+      startLocalAnswer(trimmed);
+      addAIChatMessage({
+        role: "assistant",
+        content: "I can save this as a local reminder note for now.",
+        suggestedActions: [{
+          id: `action-${Date.now()}`,
+          type: "save_memory",
+          label: "Save Reminder",
+          description: trimmed,
+          payload: { type: "recurring_task", content: trimmed }
+        }]
+      });
+      return true;
+    }
+
+    return false;
+  }
+
   async function sendMessage(text = input) {
     const trimmed = text.trim();
     if (!trimmed || loading) return;
+    const integrationRequest = integrationRequestFromText(trimmed);
+    if (integrationRequest) {
+      setInput("");
+      setErrorMessage("");
+      setPendingJob(null);
+      setCreatedJobId("");
+      setDraftPreview("");
+      setLastPrompt(trimmed);
+      addAIChatMessage({ role: "user", content: trimmed });
+      addAIChatMessage({
+        role: "assistant",
+        content: integrationRequest.answer,
+        suggestedActions: [{
+          id: `action-${Date.now()}`,
+          type: "request_custom_automation",
+          label: `Request ${integrationRequest.provider} Integration`,
+          description: "Open the Pine X Systems quick automation request form with this integration request prefilled.",
+          payload: {
+            prefill: trimmed,
+            locationInApp: "Integrations",
+            title: `Request ${integrationRequest.provider} Integration`
+          }
+        }]
+      });
+      return;
+    }
+    if (looksLikeCustomAutomationRequest(trimmed)) {
+      setInput("");
+      setErrorMessage("");
+      setPendingJob(null);
+      setCreatedJobId("");
+      setDraftPreview("");
+      setLastPrompt(trimmed);
+      addAIChatMessage({ role: "user", content: trimmed });
+      addAIChatMessage({
+        role: "assistant",
+        content: hasProAutomation
+          ? `${automationSuggestionCopy(trimmed)} If this needs custom backend setup, Pine X Systems can quote it.`
+          : "Advanced automation suggestions are a Pro feature. You can also request this as a custom Pine X Systems automation from R2,500 once-off.",
+        suggestedActions: [
+          !hasProAutomation ? {
+            id: `action-${Date.now()}-upgrade`,
+            type: "open_plan_billing",
+            label: "Upgrade to Pro",
+            description: "Open Plan & Billing to unlock Pro automation features."
+          } : undefined,
+          {
+            id: `action-${Date.now()}-request`,
+            type: "request_custom_automation",
+            label: "Request Quick Automation",
+            description: "Open the Pine X Systems quick automation request form with this workflow prefilled.",
+            payload: {
+              prefill: trimmed,
+              locationInApp: "AI Assistant",
+              title: requestTitleFromMessage(trimmed)
+            }
+          }
+        ].filter(Boolean) as SuggestedAIAction[]
+      });
+      return;
+    }
+    if (handleLocalIntent(trimmed)) return;
     const aiAllowed = canUseAI(state, trimmed.toLowerCase().includes("create a job") ? "ai_job_creation" : "assistant");
     if (!aiAllowed.allowed) {
-      Alert.alert("AI limit reached", aiAllowed.reason);
+      setInput("");
+      setLastPrompt(trimmed);
+      addAIChatMessage({ role: "user", content: trimmed });
+      addAIChatMessage({
+        role: "assistant",
+        content: `${aiAllowed.reason} Your data is safe. You can keep using basic Pocket OS features on Free.`,
+        suggestedActions: [
+          { id: `action-${Date.now()}-upgrade`, type: "open_plan_billing", label: "Upgrade to Pro", description: "Open Plan & Billing." },
+          { id: `action-${Date.now()}-automation`, type: "request_custom_automation", label: "Request Quick Automation", description: "Ask Pine X Systems to build this workflow as a custom automation.", payload: { prefill: trimmed, locationInApp: "AI Assistant", title: "Custom AI or automation request" } }
+        ]
+      });
       return;
     }
 
@@ -245,8 +540,7 @@ export default function Assistant() {
         Alert.alert("Job not found", "I can only create invoices for jobs in your business data.");
         return;
       }
-      Alert.alert("Create invoice", "Opening invoice creator. Prefill from this job is not connected yet.");
-      router.push("/documents/create" as never);
+      router.push(`/documents/create?type=invoice${jobId ? `&jobId=${encodeURIComponent(jobId)}` : ""}` as never);
       return;
     }
     if (action.type === "send_reminder") {
@@ -326,7 +620,7 @@ export default function Assistant() {
     }
     if (action.type === "add_remember_to_quote") {
       const rememberItemId = fieldValue(action.payload?.rememberItemId);
-      router.push(`/documents/create${rememberItemId ? `?rememberItemId=${rememberItemId}` : ""}` as never);
+      router.push(`/documents/create?type=quote${rememberItemId ? `&rememberItemId=${rememberItemId}` : ""}` as never);
       return;
     }
     if (action.type === "add_remember_to_job") {
@@ -335,6 +629,15 @@ export default function Assistant() {
     }
     if (action.type === "create_supplier") {
       router.push("/remember/add?type=supplier" as never);
+      return;
+    }
+    if (action.type === "open_help_article") {
+      const articleId = fieldValue(action.payload?.articleId);
+      if (articleId) router.push(`/help/${articleId}` as never);
+      return;
+    }
+    if (action.type === "open_plan_billing") {
+      router.push("/settings/subscription" as never);
       return;
     }
     if (action.type === "open_setup_centre") {
@@ -355,6 +658,12 @@ export default function Assistant() {
     }
     if (action.type === "request_setup_help") {
       Linking.openURL("mailto:hello@pinexsystems.com?subject=Pocket%20OS%20R999%20setup%20help").catch(() => Alert.alert("Setup help", "Email hello@pinexsystems.com and ask for the R999 setup service."));
+      return;
+    }
+    if (action.type === "request_custom_automation") {
+      const prefill = fieldValue(action.payload?.prefill) || fieldValue(action.payload?.content) || action.description;
+      const locationInApp = fieldValue(action.payload?.locationInApp) || "AI Assistant";
+      router.push(`/settings/custom-automation-request?locationInApp=${encodeURIComponent(locationInApp)}&prefill=${encodeURIComponent(prefill)}` as never);
       return;
     }
     if (action.type === "open_contacts_sync" || action.type === "save_client_to_contacts" || action.type === "import_selected_contacts") {
@@ -555,6 +864,7 @@ function iconForAction(type: SuggestedAIAction["type"]): Parameters<typeof Butto
   if (type === "add_remember_to_quote") return "document-text-outline";
   if (type === "add_remember_to_job") return "briefcase-outline";
   if (type === "create_supplier") return "business-outline";
+  if (type === "open_help_article") return "help-circle-outline";
   if (type === "add_job_update") return "chatbubble-ellipses-outline";
   if (type === "draft_message") return "create-outline";
   if (type === "open_setup_centre") return "list-outline";
@@ -564,6 +874,7 @@ function iconForAction(type: SuggestedAIAction["type"]): Parameters<typeof Butto
   if (type === "request_setup_help") return "mail-outline";
   if (type === "open_contacts_sync" || type === "save_client_to_contacts" || type === "import_selected_contacts") return "people-outline";
   if (type === "open_calendar_sync" || type === "add_job_to_calendar") return "calendar-outline";
+  if (type === "request_custom_automation") return "construct-outline";
   return "sparkles-outline";
 }
 

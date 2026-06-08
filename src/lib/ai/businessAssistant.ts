@@ -84,8 +84,9 @@ export async function analyseBusinessHealth(state: AppState, automations: Automa
 
 export function getAIModeLabel() {
   const status = getAIStatus();
-  if (aiConfig.provider === "ollama" && status.available) return "Ollama connected";
-  if (aiConfig.provider === "ollama" && status.fallbackUsed) return "Ollama unavailable. Using demo AI.";
+  if (aiConfig.provider === "gateway" && status.available) return "Pine X AI connected";
+  if (aiConfig.provider === "gateway" && status.fallbackUsed) return "AI unavailable";
+  if (aiConfig.provider === "direct-ollama-dev" && status.available) return "Direct Ollama dev mode";
   return "Demo AI mode";
 }
 

@@ -18,6 +18,7 @@ const rank: Record<PlanId, number> = {
   starter: 1,
   pro: 2,
   founding100: 2,
+  founding_100: 2,
   team: 3
 };
 

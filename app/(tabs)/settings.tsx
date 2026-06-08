@@ -5,12 +5,14 @@ import { Card } from "@/src/components/Card";
 import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
 import { trackEvent } from "@/src/lib/analytics/analytics";
+import { getBetaProgress } from "@/src/lib/beta";
 import { requestNotificationAccess } from "@/src/services/notifications";
 import { useApp } from "@/src/state/AppContext";
 import { colors, spacing } from "@/src/theme";
 
 export default function Settings() {
   const { state, updateNotifications, resetOnboarding, resetDemoData } = useApp();
+  const betaProgress = getBetaProgress(state);
 
   async function resetDemo() {
     await resetDemoData();
@@ -35,6 +37,13 @@ export default function Settings() {
     <Screen>
       <Text tone="label">Settings</Text>
       <Text tone="headline">Settings</Text>
+
+      <Card>
+        <Text tone="label">Account</Text>
+        <Text tone="title">Cloud Account & Sync</Text>
+        <Text tone="muted">{state.auth.mode === "cloud" ? `Logged in as ${state.auth.email || state.auth.userId}` : "Demo mode. Data is saved on this phone only unless you log in and choose to move it."}</Text>
+        <Button title="Cloud Account & Sync" icon="cloud-outline" onPress={() => router.push("/settings/cloud-account" as never)} />
+      </Card>
 
       <Card>
         <Text tone="label">Business Profile</Text>
@@ -64,6 +73,32 @@ export default function Settings() {
         <Text tone="title">Save it once. Find it later.</Text>
         <Text tone="muted">Suppliers, parts, prices, warranties, and useful job notes.</Text>
         <Button title="Open Remember Book" icon="bookmark-outline" onPress={() => router.push("/remember" as never)} />
+      </Card>
+
+      <Card>
+        <Text tone="label">Public Profile</Text>
+        <Text tone="title">Business card link</Text>
+        <Text tone="muted">Create a simple public profile customers can use to contact you, request a quote, or leave a review.</Text>
+        <Button title="Public Business Profile" icon="id-card-outline" onPress={() => router.push("/settings/public-business-profile" as never)} />
+        <Button title="Invite & Earn" icon="gift-outline" variant="secondary" onPress={() => router.push("/settings/invite-earn" as never)} />
+        <Button title="Review Requests" icon="star-outline" variant="secondary" onPress={() => router.push("/review-request" as never)} />
+        <Button title="Testimonial Card" icon="image-outline" variant="secondary" onPress={() => router.push("/testimonial-card" as never)} />
+      </Card>
+
+      <Card>
+        <Text tone="label">Help</Text>
+        <Text tone="title">Help & Guides</Text>
+        <Text tone="muted">Simple guides for reviews, imports, invoices, AI, referrals, and automations.</Text>
+        <Button title="Open Help & Guides" icon="help-circle-outline" onPress={() => router.push("/settings/help-guides" as never)} />
+      </Card>
+
+      <Card>
+        <Text tone="label">Launch Readiness</Text>
+        <Text tone="title">Safety & health</Text>
+        <Text tone="muted">Check app health, report problems, and prepare backup/export options.</Text>
+        <Button title="App Health" icon="pulse-outline" onPress={() => router.push("/settings/app-health" as never)} />
+        <Button title="Report a Problem" icon="flag-outline" variant="secondary" onPress={() => router.push("/settings/report-problem" as never)} />
+        <Button title="Data & Backup" icon="archive-outline" variant="secondary" onPress={() => router.push("/settings/data-backup" as never)} />
       </Card>
 
       <Card>
@@ -100,9 +135,17 @@ export default function Settings() {
       </Card>
 
       <Card>
+        <Text tone="label">Pine X Systems</Text>
+        <Text tone="title">Request a Quick Automation</Text>
+        <Text tone="muted">Ask Pine X Systems for quick automations, custom workflows, integrations, imports, reports, and dashboards.</Text>
+        <Button title="Request a Quick Automation" icon="construct-outline" onPress={() => router.push("/settings/custom-automations" as never)} />
+      </Card>
+
+      <Card>
         <Text tone="label">Connected Apps</Text>
-        <Text tone="title">Email import demo</Text>
-        <Text tone="muted">Try mock email import without connecting Gmail, Outlook, or WhatsApp.</Text>
+        <Text tone="title">Integrations</Text>
+        <Text tone="muted">Connect or request the tools your business already uses.</Text>
+        <Button title="Integrations" icon="git-network-outline" onPress={() => router.push("/settings/integrations" as never)} />
         <Button title="Connected Apps" icon="apps-outline" variant="secondary" onPress={() => router.push("/settings/connected-apps" as never)} />
         <Button title="Import Data" icon="cloud-upload-outline" variant="secondary" onPress={() => router.push("/settings/import-data" as never)} />
       </Card>
@@ -138,20 +181,22 @@ export default function Settings() {
       </Card>
 
       <Card>
-        <Text tone="label">Subscription</Text>
-        <Text tone="title">Plan</Text>
-        <Text tone="muted">Free forever for a small list. Upgrade when you need unlimited admin, smart reminders, AI, or PDF sharing.</Text>
+        <Text tone="label">Plan & Billing</Text>
+        <Text tone="title">Current plan</Text>
+        <Text tone="muted">Free forever for a small list. Upgrade when you need unlimited work, branding removal, AI, automations, reviews, or team tools.</Text>
         {state.subscription?.foundingMemberBadge ? <Text tone="muted">Founding Member badge active.</Text> : null}
-        <Button title="View plans" icon="pricetag-outline" onPress={() => router.push("/settings/subscription" as never)} />
+        <Button title="Plan & Billing" icon="pricetag-outline" onPress={() => router.push("/settings/subscription" as never)} />
         <Button title="Join the Founding 100" icon="ribbon-outline" variant="secondary" onPress={() => router.push("/settings/founding-offer" as never)} />
         <Button title="Request setup help" icon="mail-outline" variant="secondary" onPress={() => router.push("/settings/setup-help" as never)} />
       </Card>
 
       <Card>
         <Text tone="label">Beta</Text>
-        <Text tone="title">Help shape Pocket OS</Text>
-        <Text tone="muted">Invite 3 businesses and get 1 month free. Referral tracking is a placeholder for now.</Text>
-        <Button title="Send Beta Feedback" icon="send-outline" variant="secondary" onPress={() => router.push("/settings/beta-feedback" as never)} />
+        <Text tone="title">Closed Beta</Text>
+        <Text tone="muted">You're testing an early version of Pine X Pocket OS. Beta setup: {betaProgress.complete}/{betaProgress.total} complete.</Text>
+        <Button title="Beta Welcome" icon="flag-outline" variant="secondary" onPress={() => router.push("/beta-welcome" as never)} />
+        <Button title="Send Feedback" icon="send-outline" variant="secondary" onPress={() => router.push("/settings/beta-feedback" as never)} />
+        <Button title="Beta Exit Survey" icon="clipboard-outline" variant="secondary" onPress={() => router.push("/settings/beta-exit-survey" as never)} />
         {__DEV__ ? <Button title="Beta / Tester Tools" icon="flask-outline" variant="secondary" onPress={() => router.push("/settings/tester-tools" as never)} /> : null}
       </Card>
 

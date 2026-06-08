@@ -5,6 +5,7 @@ import { Badge } from "@/src/components/Badge";
 import { Button } from "@/src/components/Button";
 import { Card } from "@/src/components/Card";
 import { OptionChip } from "@/src/components/OptionChip";
+import { PineXAutomationPrompt } from "@/src/components/PineXAutomationPrompt";
 import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
 import { useApp } from "@/src/state/AppContext";
@@ -60,6 +61,14 @@ export default function Jobs() {
           <OptionChip key={item} label={item} selected={mode === item} onPress={() => item === "Calendar" ? openCalendar() : setMode(item)} />
         ))}
       </View>
+
+      <PineXAutomationPrompt
+        title={mode === "Calendar" ? "Automate booking reminders?" : "Need this job workflow automated?"}
+        copy="Pine X Systems can build job status updates, arrival reminders, and customer WhatsApp messages around your workflow."
+        locationInApp={mode === "Calendar" ? "Calendar" : "Jobs"}
+        prefill={mode === "Calendar" ? "Need automated booking reminders for scheduled jobs." : "Need this job workflow automated with customer updates."}
+        compact
+      />
 
       {mode === "Calendar" ? (
         <>

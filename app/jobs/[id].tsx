@@ -5,6 +5,7 @@ import { Badge } from "@/src/components/Badge";
 import { Button } from "@/src/components/Button";
 import { Card } from "@/src/components/Card";
 import { Field } from "@/src/components/Field";
+import { PineXAutomationPrompt } from "@/src/components/PineXAutomationPrompt";
 import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
 import { getBusinessPack } from "@/src/businessPacks";
@@ -77,6 +78,7 @@ export default function JobDetail() {
     trackEvent("job_marked_done", { screen: "job_detail", entityType: "job" }).catch(() => undefined);
     Alert.alert("Job done", "Send invoice now?", [
       { text: "Not now", style: "cancel" },
+      { text: "Ask for review", onPress: () => router.push(`/review-request?jobId=${currentJob.id}&customerId=${currentJob.customerId}` as never) },
       { text: "Create invoice", onPress: () => router.push("/documents/create" as never) }
     ]);
   }
@@ -382,6 +384,14 @@ export default function JobDetail() {
           ) : <Button title="Add to Calendar" icon="calendar-outline" variant="secondary" onPress={() => router.push("/settings/calendar-sync" as never)} />}
         </View>
       </Card>
+
+      <PineXAutomationPrompt
+        title="Request custom job automation"
+        copy="If this job needs recurring updates, reminders, approvals, or customer messages, Pine X Systems can build it around the way you work."
+        locationInApp="Job Detail"
+        prefill={`Need this workflow automated for job: ${currentJob.title}`}
+        compact
+      />
 
       <Card>
         <Text tone="title">Activity Timeline</Text>

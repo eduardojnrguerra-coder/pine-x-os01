@@ -24,22 +24,29 @@ async function askOllama(prompt: string, config: BusinessAIConfig, timeoutMs = 1
     if (!response.ok) throw new Error(`Ollama failed with ${response.status}`);
     const data = (await response.json()) as { response?: string };
     setAIStatus({
-      provider: "ollama",
+      provider: "direct-ollama-dev",
       available: true,
-      modeLabel: "Ollama connected",
+      modeLabel: "Direct Ollama dev mode",
+      gatewayUrl: config.gatewayUrl,
       baseUrl: config.ollamaBaseUrl,
       model: config.ollamaModel,
       reachable: true,
+      gatewayReachable: false,
+      ollamaReachable: true,
       modelAvailable: true,
       generateWorks: true,
       lastRequestTimeMs: Date.now() - startedAt,
       fallbackUsed: false,
       lastError: undefined
     });
-    return data.response ?? "";
+    return stripThinking(data.response ?? "");
   } finally {
     clearTimeout(timeout);
   }
+}
+
+function stripThinking(text: string) {
+  return text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
 }
 
 function parseChatResponse(raw: string, fallback: AIChatResponse): AIChatResponse {
@@ -61,15 +68,18 @@ export function createOllamaProvider(config: BusinessAIConfig): BusinessAIProvid
     try {
       return await run();
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Ollama unavailable";
-      console.warn("Ollama unavailable, using demo mode");
+      const message = error instanceof Error ? error.message : "Direct Ollama dev mode unavailable";
+      console.warn("Direct Ollama dev mode unavailable, using demo AI.");
       setAIStatus({
-        provider: "ollama",
+        provider: "direct-ollama-dev",
         available: false,
-        modeLabel: "Ollama unavailable. Using demo AI.",
+        modeLabel: "AI unavailable",
+        gatewayUrl: config.gatewayUrl,
         baseUrl: config.ollamaBaseUrl,
         model: config.ollamaModel,
         reachable: false,
+        gatewayReachable: false,
+        ollamaReachable: false,
         modelAvailable: false,
         generateWorks: false,
         fallbackUsed: true,

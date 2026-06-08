@@ -2,6 +2,24 @@ import { aiConfig } from "@/src/lib/ai/providers";
 import { getAIStatus, setAIStatus } from "@/src/lib/ai/status";
 import { OllamaHealthResult } from "@/src/types/ai";
 
+type GatewayStatusResponse = {
+  ok?: boolean;
+  service?: string;
+  provider?: string;
+  model?: string;
+  ollamaConnected?: boolean;
+  responseTimeMs?: number;
+  ollama?: {
+    ok?: boolean;
+    reachable?: boolean;
+    modelAvailable?: boolean;
+    models?: string[];
+  };
+  response?: string;
+  error?: string;
+  message?: string;
+};
+
 type OllamaTagsResponse = {
   models?: Array<{ name?: string; model?: string }>;
 };
@@ -14,15 +32,19 @@ function now() {
   return Date.now();
 }
 
-function friendlyError(error: unknown) {
-  if (error instanceof Error) {
-    if (error.name === "AbortError") return "Request timed out after 10 seconds.";
-    return error.message;
-  }
-  return "Ollama is not reachable.";
+function stripThinking(text: string) {
+  return text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
 }
 
-async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 10000) {
+function friendlyError(error: unknown) {
+  if (error instanceof Error) {
+    if (error.name === "AbortError") return "Request timed out.";
+    return error.message;
+  }
+  return "AI service is not reachable.";
+}
+
+async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 12000) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -32,82 +54,221 @@ async function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutM
   }
 }
 
-function emptyResult(startedAt: number, error?: string): OllamaHealthResult {
+function result(input: Partial<OllamaHealthResult>): OllamaHealthResult {
+  const provider = input.provider ?? aiConfig.provider;
+  const ok = Boolean(input.reachable && (input.generateWorks || input.modelAvailable));
   return {
-    provider: aiConfig.provider === "ollama" ? "ollama" : "mock",
-    baseUrl: aiConfig.ollamaBaseUrl,
-    model: aiConfig.ollamaModel,
-    reachable: false,
-    modelAvailable: false,
-    generateWorks: false,
-    responseTimeMs: now() - startedAt,
-    error,
-    modeLabel: aiConfig.provider === "ollama" ? "Ollama unavailable. Using demo AI." : "Demo AI",
-    fallbackUsed: aiConfig.provider === "ollama"
+    provider,
+    gatewayUrl: input.gatewayUrl ?? aiConfig.gatewayUrl,
+    baseUrl: __DEV__ ? input.baseUrl ?? aiConfig.ollamaBaseUrl : "",
+    model: input.model ?? aiConfig.ollamaModel,
+    reachable: Boolean(input.reachable),
+    gatewayReachable: input.gatewayReachable,
+    ollamaReachable: input.ollamaReachable,
+    modelAvailable: Boolean(input.modelAvailable),
+    generateWorks: Boolean(input.generateWorks),
+    responseTimeMs: input.responseTimeMs ?? 0,
+    error: input.error,
+    modeLabel: input.modeLabel ?? (provider === "gateway" && ok ? "Pine X AI connected" : provider === "direct-ollama-dev" && ok ? "Direct Ollama dev mode" : provider === "mock" ? "Demo AI" : "AI unavailable"),
+    models: input.models,
+    response: input.response,
+    fallbackUsed: input.fallbackUsed
   };
+}
+
+function applyStatus(health: OllamaHealthResult) {
+  setAIStatus({
+    provider: health.provider,
+    available: health.provider === "gateway" ? Boolean(health.gatewayReachable && health.ollamaReachable) : Boolean(health.reachable && health.generateWorks),
+    modeLabel: health.modeLabel,
+    gatewayUrl: health.gatewayUrl,
+    baseUrl: __DEV__ ? health.baseUrl : undefined,
+    model: health.model,
+    reachable: health.reachable,
+    gatewayReachable: health.gatewayReachable,
+    ollamaReachable: health.ollamaReachable,
+    modelAvailable: health.modelAvailable,
+    generateWorks: health.generateWorks,
+    lastRequestTimeMs: health.responseTimeMs,
+    fallbackUsed: health.fallbackUsed,
+    lastError: health.error
+  });
+}
+
+export async function checkGatewayConnection(): Promise<OllamaHealthResult> {
+  const startedAt = now();
+  try {
+    const response = await fetchWithTimeout(`${aiConfig.gatewayUrl.replace(/\/$/, "")}/health`);
+    const data = (await response.json().catch(() => ({}))) as GatewayStatusResponse;
+    if (!response.ok) throw new Error(data.error ?? `Gateway returned ${response.status}.`);
+    const health = result({
+      provider: "gateway",
+      reachable: true,
+      gatewayReachable: true,
+      ollamaReachable: undefined,
+      modelAvailable: false,
+      generateWorks: false,
+      responseTimeMs: now() - startedAt,
+      modeLabel: "Pine X AI connected",
+      fallbackUsed: false
+    });
+    applyStatus(health);
+    return health;
+  } catch (error) {
+    const health = result({
+      provider: "gateway",
+      reachable: false,
+      gatewayReachable: false,
+      ollamaReachable: false,
+      responseTimeMs: now() - startedAt,
+      error: friendlyError(error),
+      modeLabel: "AI unavailable",
+      fallbackUsed: true
+    });
+    applyStatus(health);
+    return health;
+  }
+}
+
+export async function testOllamaThroughGateway(): Promise<OllamaHealthResult> {
+  const startedAt = now();
+  try {
+    const response = await fetchWithTimeout(`${aiConfig.gatewayUrl.replace(/\/$/, "")}/ai/status`);
+    const data = (await response.json().catch(() => ({}))) as GatewayStatusResponse;
+    if (!response.ok) throw new Error(data.error ?? `Gateway status returned ${response.status}.`);
+    const ollamaReachable = Boolean(data.ollamaConnected ?? data.ollama?.ok ?? data.ollama?.reachable);
+    const modelAvailable = Boolean(data.ollama?.modelAvailable ?? ollamaReachable);
+    const health = result({
+      provider: "gateway",
+      model: data.model ?? aiConfig.ollamaModel,
+      reachable: true,
+      gatewayReachable: true,
+      ollamaReachable,
+      modelAvailable,
+      generateWorks: ollamaReachable,
+      responseTimeMs: data.responseTimeMs ?? now() - startedAt,
+      models: data.ollama?.models,
+      modeLabel: ollamaReachable ? "Pine X AI connected" : "AI unavailable",
+      error: ollamaReachable ? undefined : "Gateway is online, but Ollama is not reachable behind it.",
+      fallbackUsed: !ollamaReachable
+    });
+    applyStatus(health);
+    return health;
+  } catch (error) {
+    const health = result({
+      provider: "gateway",
+      reachable: false,
+      gatewayReachable: false,
+      ollamaReachable: false,
+      responseTimeMs: now() - startedAt,
+      error: friendlyError(error),
+      modeLabel: "AI unavailable",
+      fallbackUsed: true
+    });
+    applyStatus(health);
+    return health;
+  }
+}
+
+export async function testGatewayGenerate(prompt = "Reply with only the word connected."): Promise<OllamaHealthResult> {
+  const startedAt = now();
+  try {
+    const response = await fetchWithTimeout(`${aiConfig.gatewayUrl.replace(/\/$/, "")}/ai/test`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt })
+    });
+    const data = (await response.json().catch(() => ({}))) as GatewayStatusResponse;
+    if (!response.ok) throw new Error(data.message ?? data.error ?? `Gateway test returned ${response.status}.`);
+    const answer = stripThinking(data.response ?? "");
+    const health = result({
+      provider: "gateway",
+      model: data.model ?? aiConfig.ollamaModel,
+      reachable: true,
+      gatewayReachable: true,
+      ollamaReachable: true,
+      modelAvailable: true,
+      generateWorks: Boolean(answer),
+      responseTimeMs: data.responseTimeMs ?? now() - startedAt,
+      response: answer,
+      modeLabel: "Pine X AI connected",
+      fallbackUsed: false
+    });
+    applyStatus(health);
+    return health;
+  } catch (error) {
+    const health = result({
+      provider: "gateway",
+      reachable: false,
+      gatewayReachable: false,
+      ollamaReachable: false,
+      responseTimeMs: now() - startedAt,
+      error: friendlyError(error),
+      modeLabel: "AI unavailable",
+      fallbackUsed: true
+    });
+    applyStatus(health);
+    return health;
+  }
+}
+
+function directOllamaBlocked(startedAt: number): OllamaHealthResult {
+  const health = result({
+    provider: "direct-ollama-dev",
+    reachable: false,
+    ollamaReachable: false,
+    responseTimeMs: now() - startedAt,
+    error: "Direct Ollama tests only run in development. Production must use the Pine X AI Gateway.",
+    modeLabel: "AI unavailable",
+    fallbackUsed: true
+  });
+  applyStatus(health);
+  return health;
 }
 
 export async function getOllamaModels(): Promise<OllamaHealthResult> {
   const startedAt = now();
+  if (aiConfig.provider !== "direct-ollama-dev" || !__DEV__) return directOllamaBlocked(startedAt);
   try {
     const response = await fetchWithTimeout(`${aiConfig.ollamaBaseUrl}/api/tags`);
     if (!response.ok) throw new Error(`Ollama tags returned ${response.status}.`);
     const data = (await response.json()) as OllamaTagsResponse;
     const models = (data.models ?? []).map((model) => model.name ?? model.model ?? "").filter(Boolean);
     const modelAvailable = models.some((model) => model === aiConfig.ollamaModel || model.startsWith(`${aiConfig.ollamaModel}:`));
-    const result: OllamaHealthResult = {
-      provider: aiConfig.provider === "ollama" ? "ollama" : "mock",
-      baseUrl: aiConfig.ollamaBaseUrl,
-      model: aiConfig.ollamaModel,
+    const health = result({
+      provider: "direct-ollama-dev",
       reachable: true,
+      ollamaReachable: true,
       modelAvailable,
-      generateWorks: false,
       responseTimeMs: now() - startedAt,
-      modeLabel: modelAvailable && aiConfig.provider === "ollama" ? "Ollama connected" : "Demo AI",
       models,
-      fallbackUsed: aiConfig.provider !== "ollama"
-    };
-    setAIStatus({
-      provider: result.provider,
-      available: result.provider === "ollama" && result.modelAvailable,
-      modeLabel: result.modeLabel,
-      baseUrl: result.baseUrl,
-      model: result.model,
-      reachable: result.reachable,
-      modelAvailable: result.modelAvailable,
-      generateWorks: result.generateWorks,
-      lastRequestTimeMs: result.responseTimeMs,
-      fallbackUsed: result.fallbackUsed,
-      lastError: result.modelAvailable ? undefined : "Configured model was not found."
+      modeLabel: modelAvailable ? "Direct Ollama dev mode" : "AI unavailable",
+      fallbackUsed: !modelAvailable,
+      error: modelAvailable ? undefined : "Configured model was not found."
     });
-    return result;
+    applyStatus(health);
+    return health;
   } catch (error) {
-    const result = emptyResult(startedAt, friendlyError(error));
-    setAIStatus({
-      provider: result.provider,
-      available: false,
-      modeLabel: result.modeLabel,
-      baseUrl: result.baseUrl,
-      model: result.model,
-      reachable: result.reachable,
-      modelAvailable: result.modelAvailable,
-      generateWorks: result.generateWorks,
-      lastRequestTimeMs: result.responseTimeMs,
-      fallbackUsed: true,
-      lastError: result.error
+    const health = result({
+      provider: "direct-ollama-dev",
+      reachable: false,
+      ollamaReachable: false,
+      responseTimeMs: now() - startedAt,
+      error: friendlyError(error),
+      modeLabel: "AI unavailable",
+      fallbackUsed: true
     });
-    return result;
+    applyStatus(health);
+    return health;
   }
 }
 
 export async function testOllamaGenerate(prompt = "Reply with only the word connected."): Promise<OllamaHealthResult> {
   const startedAt = now();
+  if (aiConfig.provider !== "direct-ollama-dev" || !__DEV__) return directOllamaBlocked(startedAt);
   try {
     const modelsResult = await getOllamaModels();
-    if (!modelsResult.reachable) return modelsResult;
-    if (!modelsResult.modelAvailable) {
-      return { ...modelsResult, error: "Configured model was not found.", modeLabel: "Ollama unavailable. Using demo AI.", fallbackUsed: true };
-    }
+    if (!modelsResult.reachable || !modelsResult.modelAvailable) return modelsResult;
     const response = await fetchWithTimeout(`${aiConfig.ollamaBaseUrl}/api/generate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -119,88 +280,50 @@ export async function testOllamaGenerate(prompt = "Reply with only the word conn
     });
     if (!response.ok) throw new Error(`Ollama generate returned ${response.status}.`);
     const data = (await response.json()) as OllamaGenerateResponse;
-    const result: OllamaHealthResult = {
-      provider: aiConfig.provider === "ollama" ? "ollama" : "mock",
-      baseUrl: aiConfig.ollamaBaseUrl,
-      model: aiConfig.ollamaModel,
+    const answer = stripThinking(data.response ?? "");
+    const health = result({
+      provider: "direct-ollama-dev",
       reachable: true,
+      ollamaReachable: true,
       modelAvailable: true,
-      generateWorks: Boolean(data.response),
+      generateWorks: Boolean(answer),
       responseTimeMs: now() - startedAt,
-      modeLabel: aiConfig.provider === "ollama" ? "Ollama connected" : "Demo AI",
-      response: data.response,
+      response: answer,
       models: modelsResult.models,
-      fallbackUsed: aiConfig.provider !== "ollama"
-    };
-    setAIStatus({
-      provider: result.provider,
-      available: result.provider === "ollama" && result.generateWorks,
-      modeLabel: result.modeLabel,
-      baseUrl: result.baseUrl,
-      model: result.model,
-      reachable: result.reachable,
-      modelAvailable: result.modelAvailable,
-      generateWorks: result.generateWorks,
-      lastRequestTimeMs: result.responseTimeMs,
-      fallbackUsed: result.fallbackUsed,
-      lastError: result.generateWorks ? undefined : "Ollama returned an empty response."
+      modeLabel: "Direct Ollama dev mode",
+      fallbackUsed: false
     });
-    return result;
+    applyStatus(health);
+    return health;
   } catch (error) {
-    const result = emptyResult(startedAt, friendlyError(error));
-    setAIStatus({
-      provider: result.provider,
-      available: false,
-      modeLabel: result.modeLabel,
-      baseUrl: result.baseUrl,
-      model: result.model,
-      reachable: result.reachable,
-      modelAvailable: result.modelAvailable,
-      generateWorks: result.generateWorks,
-      lastRequestTimeMs: result.responseTimeMs,
-      fallbackUsed: true,
-      lastError: result.error
+    const health = result({
+      provider: "direct-ollama-dev",
+      reachable: false,
+      ollamaReachable: false,
+      responseTimeMs: now() - startedAt,
+      error: friendlyError(error),
+      modeLabel: "AI unavailable",
+      fallbackUsed: true
     });
-    return result;
+    applyStatus(health);
+    return health;
   }
 }
 
 export async function checkOllamaConnection(): Promise<OllamaHealthResult> {
-  const startedAt = now();
-  try {
-    const modelsResult = await getOllamaModels();
-    if (!modelsResult.reachable || !modelsResult.modelAvailable) return modelsResult;
-    const generateResult = await testOllamaGenerate();
-    return {
-      ...generateResult,
-      responseTimeMs: now() - startedAt
-    };
-  } catch (error) {
-    const result = emptyResult(startedAt, friendlyError(error));
-    setAIStatus({
-      provider: result.provider,
-      available: false,
-      modeLabel: result.modeLabel,
-      baseUrl: result.baseUrl,
-      model: result.model,
-      reachable: result.reachable,
-      modelAvailable: result.modelAvailable,
-      generateWorks: result.generateWorks,
-      lastRequestTimeMs: result.responseTimeMs,
-      fallbackUsed: true,
-      lastError: result.error
-    });
-    return result;
-  }
+  return testOllamaGenerate();
 }
 
 export function getAIProviderStatus() {
   const status = getAIStatus();
   return {
     provider: status.provider,
-    baseUrl: status.baseUrl ?? aiConfig.ollamaBaseUrl,
+    gatewayUrl: status.gatewayUrl ?? aiConfig.gatewayUrl,
+    baseUrl: __DEV__ ? status.baseUrl ?? aiConfig.ollamaBaseUrl : "",
     model: status.model ?? aiConfig.ollamaModel,
     reachable: Boolean(status.reachable),
+    gatewayReachable: Boolean(status.gatewayReachable),
+    ollamaReachable: Boolean(status.ollamaReachable),
     modelAvailable: Boolean(status.modelAvailable),
     generateWorks: Boolean(status.generateWorks),
     responseTimeMs: status.lastRequestTimeMs ?? 0,

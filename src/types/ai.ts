@@ -4,7 +4,7 @@ import type { SmartActionCard } from "@/src/types/automations";
 import type { ImportColumnMap, ImportKind } from "@/src/types/imports";
 import type { RememberItem } from "@/src/types/remember";
 
-export type AIProviderType = "mock" | "ollama" | "openai_later";
+export type AIProviderType = "mock" | "direct-ollama-dev" | "gateway";
 export type AIRole = "system" | "user" | "assistant";
 export type AITaskType = "chat" | "summarise" | "draft_message" | "extract_job" | "knowledge";
 export type AssistantResponseStyle = "friendly" | "professional" | "short" | "detailed";
@@ -27,6 +27,7 @@ export type AssistantStyle = {
 
 export type BusinessAIConfig = {
   provider: AIProviderType;
+  gatewayUrl: string;
   ollamaBaseUrl: string;
   ollamaModel: string;
 };
@@ -82,7 +83,10 @@ export type SuggestedActionType =
   | "open_remember_item"
   | "add_remember_to_quote"
   | "add_remember_to_job"
-  | "create_supplier";
+  | "create_supplier"
+  | "open_help_article"
+  | "open_plan_billing"
+  | "request_custom_automation";
 
 export type SuggestedAIAction = {
   id: string;
@@ -113,10 +117,13 @@ export type AIChatResponse = {
 export type AIStatus = {
   provider: AIProviderType;
   available: boolean;
-  modeLabel: "Demo AI" | "Ollama connected" | "Ollama unavailable. Using demo AI.";
+  modeLabel: "Demo AI" | "Pine X AI connected" | "AI unavailable" | "Direct Ollama dev mode";
+  gatewayUrl?: string;
   baseUrl?: string;
   model?: string;
   reachable?: boolean;
+  gatewayReachable?: boolean;
+  ollamaReachable?: boolean;
   modelAvailable?: boolean;
   generateWorks?: boolean;
   lastRequestTimeMs?: number;
@@ -131,15 +138,18 @@ export type AIStatus = {
 };
 
 export type OllamaHealthResult = {
-  provider: "ollama" | "mock";
+  provider: AIProviderType;
+  gatewayUrl?: string;
   baseUrl: string;
   model: string;
   reachable: boolean;
+  gatewayReachable?: boolean;
+  ollamaReachable?: boolean;
   modelAvailable: boolean;
   generateWorks: boolean;
   responseTimeMs: number;
   error?: string;
-  modeLabel: "Demo AI" | "Ollama connected" | "Ollama unavailable. Using demo AI.";
+  modeLabel: AIStatus["modeLabel"];
   models?: string[];
   response?: string;
   fallbackUsed?: boolean;

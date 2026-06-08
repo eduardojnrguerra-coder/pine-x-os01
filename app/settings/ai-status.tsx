@@ -4,10 +4,11 @@ import { router } from "expo-router";
 import { Badge } from "@/src/components/Badge";
 import { Button } from "@/src/components/Button";
 import { Card } from "@/src/components/Card";
+import { HelpIcon } from "@/src/components/help/HelpIcon";
 import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
 import { aiConfig } from "@/src/lib/ai/providers";
-import { checkOllamaConnection, getAIProviderStatus, getOllamaModels, testOllamaGenerate } from "@/src/lib/ai/ollamaHealth";
+import { checkGatewayConnection, getAIProviderStatus, testGatewayGenerate, testOllamaThroughGateway } from "@/src/lib/ai/ollamaHealth";
 import { getAIStatus, setRuntimeAIProviderOverride } from "@/src/lib/ai/status";
 import { useApp } from "@/src/state/AppContext";
 import { colors, spacing } from "@/src/theme";
@@ -25,7 +26,7 @@ const testPrompts = [
     expected: "parseable JSON"
   },
   {
-    title: "Job extraction test",
+    title: "Safe job extraction",
     prompt: "Extract a job from: Johan called, wants geyser checked tomorrow morning, 0731234567. Return JSON only with customerName, phone, jobTitle, dateTime.",
     expected: "customerName, phone, jobTitle, date/time"
   }
@@ -35,17 +36,19 @@ export default function AIStatusScreen() {
   const { state } = useApp();
   const [status, setStatus] = useState(getAIProviderStatus());
   const [busy, setBusy] = useState("");
-  const [models, setModels] = useState<string[]>([]);
   const [lastResult, setLastResult] = useState<OllamaHealthResult | null>(null);
   const [testResult, setTestResult] = useState("");
   const currentStatus = getAIStatus();
 
   const debugInfo = useMemo(() => {
     const payload = {
-      aiProvider: currentStatus.provider,
       configuredProvider: aiConfig.provider,
-      ollamaBaseUrl: currentStatus.baseUrl ?? aiConfig.ollamaBaseUrl,
-      model: currentStatus.model ?? aiConfig.ollamaModel,
+      activeProvider: currentStatus.provider,
+      gatewayUrl: currentStatus.gatewayUrl ?? aiConfig.gatewayUrl,
+      ollamaModel: currentStatus.model ?? aiConfig.ollamaModel,
+      gatewayReachable: Boolean(currentStatus.gatewayReachable),
+      ollamaReachable: Boolean(currentStatus.ollamaReachable),
+      generateWorks: Boolean(currentStatus.generateWorks),
       lastRequestTimeMs: currentStatus.lastRequestTimeMs ?? 0,
       lastError: currentStatus.lastError ?? "none",
       fallbackUsed: Boolean(currentStatus.fallbackUsed),
@@ -55,9 +58,8 @@ export default function AIStatusScreen() {
         customers: state.customers.filter((customer) => customer.userId === state.currentUser.id).length,
         invoices: (state.documents ?? []).filter((document) => document.userId === state.currentUser.id && document.type !== "Quote").length + state.invoices.filter((invoice) => invoice.userId === state.currentUser.id).length
       },
-      currentUserId: state.currentUser.id,
-      businessId: state.businessId ?? "none",
-      productionRule: "Production must call Pine X backend, not public unauthenticated Ollama."
+      directOllamaDevMode: aiConfig.provider === "direct-ollama-dev" ? "development only" : "off",
+      productionRule: "Production app builds must call the Pine X AI Gateway. Direct Ollama URLs are not used in production."
     };
     return JSON.stringify(payload, null, 2);
   }, [currentStatus, state]);
@@ -69,11 +71,14 @@ export default function AIStatusScreen() {
       const result = await action();
       setLastResult(result);
       setStatus(getAIProviderStatus());
-      if (result.models) setModels(result.models);
-      if (!result.reachable || !result.generateWorks && label !== "models") {
-        setTestResult("Ollama is not reachable. The app is using demo AI so everything still works.");
+      if (!result.gatewayReachable && result.provider === "gateway") {
+        setTestResult("AI unavailable. The gateway could not be reached, so the app will fall back safely.");
+      } else if (result.gatewayReachable && result.ollamaReachable === false) {
+        setTestResult("Gateway is online, but Ollama is not reachable behind it.");
+      } else if (result.response) {
+        setTestResult(`Response: ${result.response}`);
       } else {
-        setTestResult(result.response ? `Response: ${result.response}` : "Connection check complete.");
+        setTestResult("Connection check complete.");
       }
     } finally {
       setBusy("");
@@ -82,13 +87,13 @@ export default function AIStatusScreen() {
 
   async function runPromptTest(prompt: string, expected: string) {
     await run("prompt", async () => {
-      const result = await testOllamaGenerate(prompt);
+      const result = await testGatewayGenerate(prompt);
       if (expected === "parseable JSON" && result.response) {
         try {
           JSON.parse(result.response);
           setTestResult("JSON parsed successfully.");
         } catch {
-          setTestResult("Ollama responded, but JSON parsing failed. Demo fallback remains available.");
+          setTestResult("Gateway responded, but JSON parsing failed. Safe fallback remains available.");
         }
       }
       return result;
@@ -107,38 +112,48 @@ export default function AIStatusScreen() {
     });
   }
 
-  const connected = status.reachable && status.generateWorks && aiConfig.provider === "ollama";
-  const modeLabel = connected ? "Ollama connected" : aiConfig.provider === "ollama" ? "Ollama unavailable. Using demo AI." : "Demo AI mode";
+  const connected = status.provider === "gateway" && status.gatewayReachable && status.ollamaReachable !== false;
+  const aiUnavailable = status.provider === "gateway" && (!status.gatewayReachable || status.ollamaReachable === false);
+  const modeLabel = connected ? "Pine X AI connected" : aiUnavailable ? "AI unavailable" : status.modeLabel;
 
   return (
     <Screen>
       <Button title="Back" icon="arrow-back-outline" variant="ghost" size="small" onPress={() => router.back()} />
       <Text tone="label">AI Status</Text>
-      <Text tone="headline">AI Status</Text>
-      <Text tone="muted">Check Ollama without making the app depend on it.</Text>
+      <Text tone="headline">Pine X AI Status</Text>
+      <Text tone="muted">Production AI runs through the Pine X AI Gateway before Ollama is reached.</Text>
 
       <Card>
         <View style={styles.row}>
           <View style={styles.grow}>
             <Text tone="title">{modeLabel}</Text>
-            <Text tone="muted">{connected ? "Ollama is ready for AI features." : "Ollama is not reachable. The app is using demo AI so everything still works."}</Text>
+            <Text tone="muted">{connected ? "The gateway is ready for Pocket OS AI features." : "AI calls will fail safely or use demo fallback until the gateway is healthy."}</Text>
           </View>
-          <Badge label={connected ? "Connected" : "Demo"} tone={connected ? "success" : "warning"} />
+          <HelpIcon articleId="ai_settings" />
+          <Badge label={connected ? "Connected" : status.provider === "mock" ? "Demo" : "Check"} tone={connected ? "success" : "warning"} />
         </View>
-        <InfoRow label="Current provider" value={aiConfig.provider === "ollama" ? "Ollama" : "Mock"} />
-        <InfoRow label="Ollama base URL" value={aiConfig.ollamaBaseUrl} />
-        <InfoRow label="Model" value={aiConfig.ollamaModel} />
-        <InfoRow label="Connection" value={status.reachable ? "Connected" : "Not Connected"} />
-        <InfoRow label="Model found" value={status.modelAvailable ? "Yes" : "No"} />
-        <InfoRow label="Last response time" value={status.responseTimeMs ? `${status.responseTimeMs}ms` : "Not tested"} />
-        <InfoRow label="Current mode" value={modeLabel} />
+        <InfoRow label="Provider mode" value={aiConfig.provider} />
+        <InfoRow label="Gateway URL" value={aiConfig.gatewayUrl} />
+        <InfoRow label="Ollama model" value={aiConfig.ollamaModel} />
+        <InfoRow label="Gateway status" value={status.gatewayReachable ? "Connected" : "Not tested / unavailable"} />
+        <InfoRow label="Ollama status" value={status.ollamaReachable ? "Reachable through gateway" : status.ollamaReachable === false ? "Unavailable" : "Not tested"} />
+        <InfoRow label="Last test result" value={(lastResult?.error ?? testResult) || "Not tested"} />
+        <InfoRow label="Response time" value={status.responseTimeMs ? `${status.responseTimeMs}ms` : "Not tested"} />
+        <InfoRow label="Fallback mode" value={status.fallbackUsed ? "On" : "Off"} />
       </Card>
+
+      {aiConfig.provider === "direct-ollama-dev" ? (
+        <Card>
+          <Text tone="title">Direct Ollama dev mode</Text>
+          <Text tone="muted">This mode is only for local development. Production builds must use the Pine X AI Gateway and must not call Ollama directly.</Text>
+        </Card>
+      ) : null}
 
       <Card>
         <Text tone="title">Tests</Text>
-        <Button title="Test Connection" icon="wifi-outline" loading={busy === "connection"} onPress={() => run("connection", checkOllamaConnection)} />
-        <Button title="Test Generate" icon="chatbubble-ellipses-outline" variant="secondary" loading={busy === "generate"} onPress={() => run("generate", () => testOllamaGenerate())} />
-        <Button title="Refresh Models" icon="refresh-outline" variant="secondary" loading={busy === "models"} onPress={() => run("models", getOllamaModels)} />
+        <Button title="Test Gateway" icon="wifi-outline" loading={busy === "gateway"} onPress={() => run("gateway", checkGatewayConnection)} />
+        <Button title="Test Ollama Through Gateway" icon="pulse-outline" variant="secondary" loading={busy === "ollama"} onPress={() => run("ollama", testOllamaThroughGateway)} />
+        <Button title="Test Generate" icon="chatbubble-ellipses-outline" variant="secondary" loading={busy === "generate"} onPress={() => run("generate", () => testGatewayGenerate())} />
         <Button title="Switch to Demo Mode" icon="shield-checkmark-outline" variant="secondary" onPress={switchToDemoMode} />
         <Button title="Copy Debug Info" icon="copy-outline" variant="secondary" onPress={copyDebugInfo} />
       </Card>
@@ -156,23 +171,16 @@ export default function AIStatusScreen() {
       </Card>
 
       <Card>
-        <Text tone="title">Models</Text>
-        {models.length ? models.map((model) => <InfoRow key={model} label="Model" value={model} />) : <Text tone="muted">No models loaded yet. Tap Refresh Models.</Text>}
-      </Card>
-
-      <Card>
         <Text tone="title">Debug</Text>
-        <InfoRow label="AI provider" value={currentStatus.provider} />
+        <InfoRow label="Active provider" value={currentStatus.provider} />
         <InfoRow label="Last request time" value={currentStatus.lastRequestTimeMs ? `${currentStatus.lastRequestTimeMs}ms` : "none"} />
         <InfoRow label="Fallback used" value={String(Boolean(currentStatus.fallbackUsed))} />
         <InfoRow label="Context used" value={currentStatus.lastContextUsed?.join(", ") ?? "none"} />
         <InfoRow label="Jobs included" value={String(currentStatus.contextCounts?.jobs ?? 0)} />
         <InfoRow label="Customers included" value={String(currentStatus.contextCounts?.customers ?? 0)} />
         <InfoRow label="Invoices included" value={String(currentStatus.contextCounts?.invoices ?? 0)} />
-        <InfoRow label="Current user" value={state.currentUser.id} />
-        <InfoRow label="Business" value={state.businessId ?? "none"} />
         <Text tone="muted">Technical error: {lastResult?.error ?? currentStatus.lastError ?? "none"}</Text>
-        <Text tone="muted">For production, use the Pine X backend with signed-in user verification. Do not expose Ollama publicly without authentication.</Text>
+        <Text tone="muted">Debug info excludes raw prompts, uploaded documents, OCR text, and sensitive personal data.</Text>
       </Card>
     </Screen>
   );

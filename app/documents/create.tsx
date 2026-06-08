@@ -4,6 +4,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Button } from "@/src/components/Button";
 import { Card } from "@/src/components/Card";
 import { Field } from "@/src/components/Field";
+import { HelpIcon } from "@/src/components/help/HelpIcon";
+import { HelpLink } from "@/src/components/help/HelpLink";
 import { OptionChip } from "@/src/components/OptionChip";
 import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
@@ -18,11 +20,13 @@ import { DocumentType, PricingMode } from "@/src/types";
 import { formatMoney } from "@/src/utils/format";
 
 export default function CreateDocument() {
-  const params = useLocalSearchParams<{ rememberItemId?: string }>();
+  const params = useLocalSearchParams<{ rememberItemId?: string; type?: string; customerId?: string; jobId?: string }>();
   const { state, addDocument, setCurrentPlan, addRememberItem } = useApp();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
-  const [type, setType] = useState<DocumentType>("Quote");
-  const [customerId, setCustomerId] = useState(state.customers[0]?.id ?? "");
+  const initialType: DocumentType = params.type === "invoice" ? "Invoice" : "Quote";
+  const [type, setType] = useState<DocumentType>(initialType);
+  const [customerId, setCustomerId] = useState(params.customerId ?? state.customers[0]?.id ?? "");
+  const [jobId, setJobId] = useState(params.jobId ?? "");
   const [vatRegistered, setVatRegistered] = useState(Boolean(state.profile.vatRegistered));
   const [vatNumber, setVatNumber] = useState(state.profile.vatNumber ?? "");
   const [pricingMode, setPricingMode] = useState<PricingMode>("vatExclusive");
@@ -41,6 +45,13 @@ export default function CreateDocument() {
     price: Number(price) || 0,
     discount: Number(discount) || 0
   };
+  const selectedCustomer = state.customers.find((current) => current.id === customerId);
+  const availableJobs = state.jobs.filter((job) => {
+    if (customerId && job.customerId && job.customerId !== customerId) return false;
+    if (type === "Invoice") return job.status === "Completed" || job.status === "Invoiced" || job.status === "Paid";
+    return true;
+  }).slice(0, 8);
+  const selectedJob = state.jobs.find((job) => job.id === jobId);
   const totals = calculateDocumentTotals([item], vatRegistered, pricingMode);
   const rememberResults = useMemo(() => {
     const scoped = state.rememberItems.filter((rememberItem) => rememberItem.userId === state.currentUser.id && (!state.businessId || rememberItem.businessId === state.businessId));
@@ -59,6 +70,13 @@ export default function CreateDocument() {
     if (saved) applyRememberItem(saved);
   }, [params.rememberItemId, state.currentUser.id, state.rememberItems]);
 
+  useEffect(() => {
+    if (selectedJob) {
+      setDescription((current) => current === "Service work" ? selectedJob.title : current);
+      setPrice((current) => current === "1250" && selectedJob.price ? String(selectedJob.price) : current);
+    }
+  }, [selectedJob?.id]);
+
   function applyRememberItem(saved: (typeof state.rememberItems)[number]) {
     const lineItem = rememberItemToLineItem(saved);
     setDescription(lineItem.description);
@@ -76,11 +94,11 @@ export default function CreateDocument() {
       return;
     }
 
-    const customer = state.customers.find((current) => current.id === customerId);
     const document = createMoneyDocument({
       type,
       profile: state.profile,
-      customer,
+      customer: selectedCustomer,
+      job: selectedJob,
       vatRegistered,
       vatNumber,
       pricingMode,
@@ -93,7 +111,7 @@ export default function CreateDocument() {
     const id = addDocument(document);
     trackEvent(type === "Quote" ? "quote_created" : "invoice_created", { screen: "documents/create", entityType: type === "Quote" ? "quote" : "invoice" }).catch(() => undefined);
     if (type === "Invoice") completeFlowTimer("time_to_invoice_created").catch(() => undefined);
-    Alert.alert("Document created", `${document.type} ${document.number} is ready to preview.`);
+    Alert.alert("Ready to preview", `${document.type} ${document.number} is ready. You can send it from the next screen.`);
     router.replace(`/documents/${id}` as never);
   }
 
@@ -113,10 +131,13 @@ export default function CreateDocument() {
   return (
     <Screen>
       <Text tone="label">Quote & invoice generator</Text>
-      <Text tone="headline">Create a document that helps you get paid</Text>
-      <Text tone="muted">Use quotes to win work, invoices to collect, and tax invoices only when your business is VAT registered.</Text>
+      <Text tone="headline">{type === "Quote" ? "Create quote" : "Create invoice"}</Text>
+      <Text tone="muted">Pick the customer, choose a job if there is one, add the price, then preview and send.</Text>
       <Card>
-        <Text tone="title">Document type</Text>
+        <View style={styles.helpRow}>
+          <Text tone="title">Document type</Text>
+          <HelpIcon articleId="vat_tax_invoice" />
+        </View>
         <View style={styles.chips}>
           {(["Quote", "Invoice"] as DocumentType[]).map((itemType) => (
             <OptionChip key={itemType} testID={`document.type.${itemType.toLowerCase()}`} label={itemType} selected={type === itemType} onPress={() => setType(itemType)} />
@@ -136,6 +157,7 @@ export default function CreateDocument() {
             }}
           />
         </View>
+        <HelpLink articleId="vat_tax_invoice" label="Should I turn on tax invoices?" />
         {vatRegistered ? (
           <>
             <Field testID="document.vatNumberInput" label="VAT number" value={vatNumber} onChangeText={setVatNumber} />
@@ -154,16 +176,30 @@ export default function CreateDocument() {
       </Card>
 
       <Card>
-        <Text tone="title">Customer</Text>
+        <Text tone="title">1. Customer</Text>
         <View style={styles.chips}>
           {state.customers.map((customer) => (
             <OptionChip key={customer.id} label={customer.name} selected={customerId === customer.id} onPress={() => setCustomerId(customer.id)} />
           ))}
         </View>
+        {!state.customers.length ? (
+          <Button title="Add customer first" icon="person-add-outline" onPress={() => router.push("/customers/add" as never)} />
+        ) : null}
       </Card>
 
       <Card>
-        <Text tone="title">Line item</Text>
+        <Text tone="title">2. Job</Text>
+        <Text tone="muted">{type === "Invoice" ? "Choose a completed job if available." : "Choose the job this quote is for, or skip this."}</Text>
+        <View style={styles.chips}>
+          <OptionChip label="No job" selected={!jobId} onPress={() => setJobId("")} />
+          {availableJobs.map((job) => (
+            <OptionChip key={job.id} label={job.title} selected={jobId === job.id} onPress={() => setJobId(job.id)} />
+          ))}
+        </View>
+      </Card>
+
+      <Card>
+        <Text tone="title">3. Work and price</Text>
         <Field label="Search Remember Book" value={rememberQuery} placeholder="Search saved service, part, or price" onChangeText={setRememberQuery} />
         {rememberResults.length ? (
           <View style={styles.rememberList}>
@@ -179,7 +215,7 @@ export default function CreateDocument() {
             ))}
           </View>
         ) : <Text tone="muted">No saved line items found.</Text>}
-        <Field testID="document.descriptionInput" label="Description" value={description} onChangeText={setDescription} />
+        <Field testID="document.descriptionInput" label="What is the work?" value={description} onChangeText={setDescription} />
         <Field testID="document.quantityInput" label="Quantity" value={quantity} keyboardType="numeric" onChangeText={setQuantity} />
         <Field testID="document.priceInput" label="Unit price" value={price} keyboardType="numeric" onChangeText={setPrice} />
         <Field testID="document.discountInput" label="Discount" value={discount} keyboardType="numeric" onChangeText={setDiscount} />
@@ -187,7 +223,7 @@ export default function CreateDocument() {
       </Card>
 
       <Card>
-        <Text tone="title">Totals</Text>
+        <Text tone="title">4. Preview total</Text>
         <View style={styles.totalRow}><Text>Subtotal</Text><Text>{formatMoney(totals.subtotal)}</Text></View>
         <View style={styles.totalRow}><Text>{vatRegistered ? "VAT 15%" : "VAT"}</Text><Text>{vatRegistered ? formatMoney(totals.vatAmount) : "Not charged"}</Text></View>
         <Text tone="headline">{formatMoney(totals.total)}</Text>
@@ -196,9 +232,10 @@ export default function CreateDocument() {
 
       <Card>
         <Field testID="document.paymentTermsInput" label="Payment terms" value={paymentTerms} onChangeText={setPaymentTerms} />
+        <HelpLink articleId="invoice_terms" label="What are invoice terms?" />
         <Field testID="document.bankingDetailsInput" label="Banking details" value={bankingDetails} multiline onChangeText={setBankingDetails} />
         <Field testID="document.notesInput" label="Notes" value={notes} multiline onChangeText={setNotes} />
-        <Button title="Create and preview" icon="document-text-outline" testID="document.createPreviewButton" onPress={save} />
+        <Button title={type === "Quote" ? "Preview quote" : "Preview invoice"} icon="document-text-outline" testID="document.createPreviewButton" onPress={save} />
       </Card>
 
       <UpgradeModal
@@ -247,5 +284,11 @@ const styles = StyleSheet.create({
   },
   rememberList: {
     gap: spacing.sm
+  },
+  helpRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md
   }
 });

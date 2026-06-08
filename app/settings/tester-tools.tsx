@@ -12,7 +12,7 @@ import { spacing } from "@/src/theme";
 import { BillingPlanId } from "@/src/types/billing";
 
 export default function TesterTools() {
-  const { state, setCurrentPlan, resetMonthlyUsage, resetDemoData, updateSubscription } = useApp();
+  const { state, setCurrentPlan, resetMonthlyUsage, resetDemoData, updateSubscription, updateBetaUser } = useApp();
   const usage = getUsage(state);
   const debugInfo = JSON.stringify({
     plan: state.currentPlan,
@@ -60,6 +60,17 @@ export default function TesterTools() {
         <Button title={state.subscription?.simulatedLimitReached ? "Clear limit reached" : "Simulate limit reached"} icon="warning-outline" variant="secondary" onPress={() => updateSubscription({ simulatedLimitReached: !state.subscription?.simulatedLimitReached })} />
         <Button title={state.subscription?.simulatedFailedPayment ? "Clear failed payment" : "Simulate failed payment"} icon="card-outline" variant="secondary" onPress={() => updateSubscription({ simulatedFailedPayment: !state.subscription?.simulatedFailedPayment, status: state.subscription?.simulatedFailedPayment ? "mock" : "failed_payment" })} />
         <Button title={state.subscription?.simulatedExpiredSubscription ? "Clear expired subscription" : "Simulate expired subscription"} icon="time-outline" variant="secondary" onPress={() => updateSubscription({ simulatedExpiredSubscription: !state.subscription?.simulatedExpiredSubscription, status: state.subscription?.simulatedExpiredSubscription ? "mock" : "expired" })} />
+      </Card>
+
+      <Card>
+        <Text tone="title">Closed beta access</Text>
+        <Text tone="muted">Use this to test invited, active, completed, or removed beta users locally.</Text>
+        <View style={styles.chips}>
+          {(["invited", "active", "completed", "removed"] as const).map((status) => (
+            <OptionChip key={status} label={status} selected={state.betaUser?.status === status} onPress={() => updateBetaUser({ status, inviteCode: "POCKET-BETA", lastActiveAt: new Date().toISOString() })} />
+          ))}
+        </View>
+        <Button title="Open Beta Welcome" icon="flag-outline" variant="secondary" onPress={() => router.push("/beta-welcome" as never)} />
       </Card>
 
       <Card>

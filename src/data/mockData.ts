@@ -2,6 +2,7 @@ import { AppState } from "@/src/types";
 import { defaultAutomationTemplates } from "@/src/data/automationTemplates";
 import { blankUsage } from "@/src/lib/billing/usageTracker";
 import { createSubscriptionState } from "@/src/lib/billing/subscriptionState";
+import { createDefaultPublicProfile } from "@/src/lib/growth/publicBusinessProfile";
 import type { SetupTask } from "@/src/types/setup";
 
 const defaultSetupTasks: SetupTask[] = [
@@ -22,15 +23,71 @@ const defaultSetupTasks: SetupTask[] = [
 ];
 
 export const initialState: AppState = {
+  auth: {
+    mode: "demo",
+    isLoggedIn: false,
+    userId: "local-demo-user",
+    businessId: "local-demo-business",
+    businessName: "",
+    supabaseConfigured: false
+  },
+  sync: {
+    status: "local_only",
+    pendingCount: 0,
+    failedCount: 0,
+    supabaseStatus: "unknown"
+  },
   onboardingComplete: false,
   currentPlan: "free",
-  subscription: createSubscriptionState("free"),
+  subscription: {
+    ...createSubscriptionState("free"),
+    id: "sub-local-demo-user-local-demo-business",
+    userId: "local-demo-user",
+    businessId: "local-demo-business"
+  },
   monthlyUsage: blankUsage("local-demo-user", "local-demo-business"),
   upgradeInterests: [],
   foundingRequests: [],
   setupHelpRequests: [],
   betaFeedback: [],
   referralInfo: undefined,
+  publicBusinessProfile: createDefaultPublicProfile({
+    profile: {
+      businessName: "",
+      ownerName: "",
+      phone: "",
+      whatsapp: "",
+      email: "",
+      serviceArea: "",
+      country: "South Africa",
+      currency: "ZAR",
+      businessAddress: "",
+      vatRegistered: false,
+      vatNumber: "",
+      bankingDetails: "",
+      helpGoals: []
+    },
+    userId: "local-demo-user",
+    businessId: "local-demo-business"
+  }),
+  publicRequests: [],
+  referrals: [],
+  reviewRequests: [],
+  shareEvents: [],
+  betaUser: {
+    id: "beta-local-demo-user",
+    userId: "local-demo-user",
+    businessId: "local-demo-business",
+    inviteCode: "POCKET-BETA",
+    status: "active",
+    feedbackCount: 0,
+    joinedAt: new Date(0).toISOString(),
+    lastActiveAt: new Date(0).toISOString(),
+    createdAt: new Date(0).toISOString(),
+    updatedAt: new Date(0).toISOString()
+  },
+  betaExitSurveys: [],
+  betaInterviewNotes: [],
   currentUser: {
     id: "local-demo-user",
     displayName: "Owner",
@@ -127,5 +184,11 @@ export const initialState: AppState = {
       metadata: { topic: "payment_terms" },
       createdAt: new Date(0).toISOString()
     }
-  ]
+  ],
+  automationRequests: [],
+  integrationConnections: [],
+  integrationRequests: [],
+  syncLogs: [],
+  webhookEndpoints: [],
+  webhookEvents: []
 };

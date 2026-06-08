@@ -1,18 +1,18 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
-import { ErrorBoundary } from "@/src/components/ErrorBoundary";
+import { AppErrorBoundary } from "@/src/components/errors/AppErrorBoundary";
 import { trackEvent } from "@/src/lib/analytics/analytics";
 import { AppProvider } from "@/src/state/AppContext";
 import { colors } from "@/src/theme";
 
 export default function RootLayout() {
   return (
-    <ErrorBoundary>
+    <AppErrorBoundary>
       <AppProvider>
         <AppShell />
       </AppProvider>
-    </ErrorBoundary>
+    </AppErrorBoundary>
   );
 }
 

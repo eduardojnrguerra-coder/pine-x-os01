@@ -3,6 +3,8 @@ import { router } from "expo-router";
 import { Badge } from "@/src/components/Badge";
 import { Button } from "@/src/components/Button";
 import { Card } from "@/src/components/Card";
+import { HelpIcon } from "@/src/components/help/HelpIcon";
+import { PineXAutomationPrompt } from "@/src/components/PineXAutomationPrompt";
 import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
 import { getSmartActionCards } from "@/src/lib/automations";
@@ -22,10 +24,10 @@ export default function Money() {
   const quoteDocuments = documents.filter((document) => document.type === "Quote");
   const invoiceDocuments = documents.filter((document) => document.type !== "Quote");
   const unpaidDocumentTotal = invoiceDocuments
-    .filter((document) => document.status === "sent" || document.status === "overdue")
+    .filter((document) => document.status === "sent" || document.status === "unpaid" || document.status === "part_paid" || document.status === "overdue")
     .reduce((sum, document) => sum + document.total, 0);
   const waitingQuoteDocumentTotal = quoteDocuments
-    .filter((document) => document.status === "sent" || document.status === "accepted")
+    .filter((document) => document.status === "sent")
     .reduce((sum, document) => sum + document.total, 0);
   const unpaidTotal = unpaid.reduce((sum, invoice) => sum + invoice.total, 0) + unpaidDocumentTotal;
   const moneyWaitingTotal = unpaidTotal + quotesWaitingTotal + waitingQuoteDocumentTotal;
@@ -36,12 +38,15 @@ export default function Money() {
       <Text tone="headline">Money waiting</Text>
       <Text tone="muted">Quotes to follow up, invoices to collect, and done jobs to turn into cash.</Text>
       <View style={styles.quickActions}>
-        <Button title="Create Quote" icon="document-text-outline" testID="money.createQuoteButton" onPress={() => router.push("/documents/create" as never)} style={styles.quickButton} />
-        <Button title="Create Invoice" icon="receipt-outline" testID="money.createInvoiceButton" variant="secondary" onPress={() => router.push("/documents/create" as never)} style={styles.quickButton} />
+        <Button title="Create Quote" icon="document-text-outline" testID="money.createQuoteButton" onPress={() => router.push("/documents/create?type=quote" as never)} style={styles.quickButton} />
+        <Button title="Create Invoice" icon="receipt-outline" testID="money.createInvoiceButton" variant="secondary" onPress={() => router.push("/documents/create?type=invoice" as never)} style={styles.quickButton} />
       </View>
 
       <Card style={styles.moneyCard}>
-        <Text tone="label" style={styles.moneyLabel}>Money waiting</Text>
+        <View style={styles.helpHeader}>
+          <Text tone="label" style={styles.moneyLabel}>Money waiting</Text>
+          <HelpIcon articleId="money_waiting" />
+        </View>
         <Text tone="headline" style={styles.moneyValue}>{formatMoney(moneyWaitingTotal)}</Text>
         <Text style={styles.moneyCopy}>
           {formatMoney(quotesWaitingTotal + waitingQuoteDocumentTotal)} in sent quotes and {formatMoney(unpaidTotal)} in unpaid invoices need attention.
@@ -65,6 +70,13 @@ export default function Money() {
 
       <Card>
         <Text tone="title">Quotes</Text>
+        <PineXAutomationPrompt
+          title="Automate quote follow-ups"
+          copy="Pine X Systems can build quote reminders, follow-up timing, and customer message flows around your quoting process."
+          locationInApp="Quotes"
+          prefill="Need automatic quote follow-ups for sent quotes."
+          compact
+        />
         {quoteDocuments.length ? quoteDocuments.map((document) => (
           <View key={document.id} style={styles.item}>
             <View style={styles.grow}>
@@ -89,6 +101,13 @@ export default function Money() {
 
       <Card>
         <Text tone="title">Invoices</Text>
+        <PineXAutomationPrompt
+          title="Automate payment reminders"
+          copy="Pine X Systems can build overdue invoice reminders, payment follow-ups, and customer update flows."
+          locationInApp="Invoices"
+          prefill="Need automated payment reminders for overdue invoices."
+          compact
+        />
         {invoiceDocuments.length ? invoiceDocuments.map((document) => (
           <View key={document.id} style={styles.item}>
             <View style={styles.grow}>
@@ -169,6 +188,12 @@ const styles = StyleSheet.create({
   },
   moneyCopy: {
     color: "#F1E9D8"
+  },
+  helpHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md
   },
   empty: {
     gap: spacing.xs,

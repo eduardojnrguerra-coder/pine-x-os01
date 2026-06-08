@@ -1,6 +1,7 @@
 import type { BusinessType } from "@/src/types";
 
-export type BillingPlanId = "free" | "starter" | "pro" | "team" | "founding100";
+export type BillingPlanId = "free" | "starter" | "pro" | "team" | "founding100" | "founding_100";
+export type PlanId = BillingPlanId;
 export type BillingFeature =
   | "customers"
   | "jobs"
@@ -15,9 +16,11 @@ export type BillingFeature =
 export type UsageLimitName = "customers" | "jobs" | "documents" | "aiMessages" | "imports" | "automations" | "teamMembers";
 
 export type MonthlyUsage = {
+  id?: string;
   userId: string;
   businessId?: string;
   monthKey: string;
+  month?: string;
   jobsCreated: number;
   customersCreated: number;
   documentsCreated: number;
@@ -26,15 +29,28 @@ export type MonthlyUsage = {
   automationsCreated: number;
   teamMembersUsed: number;
   extraAiMessages: number;
+  createdAt?: string;
+  updatedAt?: string;
 };
 
-export type SubscriptionStatus = "active" | "trialing" | "expired" | "failed_payment" | "mock";
+export type SubscriptionStatus = "free" | "trialing" | "active" | "past_due" | "cancelled" | "expired" | "unknown" | "mock" | "failed_payment";
 
 export type SubscriptionState = {
   planId: BillingPlanId;
   status: SubscriptionStatus;
   foundingMember: boolean;
   foundingMemberBadge: boolean;
+  id?: string;
+  userId?: string;
+  businessId?: string;
+  provider?: "mock" | "revenuecat" | "app_store" | "google_play" | "backend";
+  providerCustomerId?: string;
+  providerSubscriptionId?: string;
+  currentPeriodStart?: string;
+  currentPeriodEnd?: string;
+  cancelAtPeriodEnd?: boolean;
+  isFounding100?: boolean;
+  createdAt?: string;
   simulatedLimitReached?: boolean;
   simulatedFailedPayment?: boolean;
   simulatedExpiredSubscription?: boolean;
@@ -81,4 +97,50 @@ export type SetupHelpRequest = {
 export type BillingProviderResult = {
   ok: boolean;
   message: string;
+};
+
+
+export type Entitlement =
+  | "canUseAI"
+  | "canRemoveBranding"
+  | "canUseAdvancedAutomations"
+  | "canUseIntegrations"
+  | "canUsePublicBusinessProfile"
+  | "canUseReviewRequests"
+  | "canUseReferrals"
+  | "canExportData"
+  | "canInviteTeam"
+  | "canUseAdvancedMoneyWaiting"
+  | "canRequestCustomAutomation";
+
+export type Subscription = {
+  id: string;
+  userId: string;
+  businessId?: string;
+  planId: BillingPlanId;
+  status: SubscriptionStatus;
+  provider: "mock" | "revenuecat" | "app_store" | "google_play" | "backend";
+  providerCustomerId?: string;
+  providerSubscriptionId?: string;
+  currentPeriodStart?: string;
+  currentPeriodEnd?: string;
+  cancelAtPeriodEnd?: boolean;
+  isFounding100: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type UsageCounter = {
+  id: string;
+  userId: string;
+  businessId?: string;
+  month: string;
+  customersCount: number;
+  activeJobsCount: number;
+  quotesCreated: number;
+  invoicesCreated: number;
+  aiMessagesUsed: number;
+  exportsUsed: number;
+  createdAt: string;
+  updatedAt: string;
 };

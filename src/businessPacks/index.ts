@@ -113,6 +113,15 @@ export const businessPacks: Record<BusinessType, BusinessPack> = {
     rememberCategories: [{ type: "part", label: "Parts" }, { type: "supplier", label: "Suppliers" }, { type: "price", label: "Mobile Service Prices" }],
     assistantPrompts: ["What cars are waiting for parts?", "Find battery supplier.", "Draft customer update."]
   },
+  "Diesel mechanic": {
+    ...genericPack,
+    businessType: "Diesel mechanic",
+    name: "Diesel Mechanic",
+    assetLabel: "Vehicle / Machine",
+    assetPluralLabel: "Vehicles / Machines",
+    jobTypes: ["Service", "Diagnostics", "Injector issue", "No start", "Brake repair", "Fleet inspection", "Other"],
+    commonServices: ["Service", "Diagnostics", "Injector issue", "Fleet inspection"]
+  },
   Plumber: {
     ...genericPack,
     businessType: "Plumber",
@@ -164,6 +173,15 @@ export const businessPacks: Record<BusinessType, BusinessPack> = {
     moneySetupTasks: ["Add recurring packages", "Add customer preferences", "Turn on rebooking reminders", "Turn on review requests"],
     rememberCategories: [{ type: "customer_note", label: "Customer Preferences" }, { type: "supplier", label: "Cleaning Product Suppliers" }, { type: "price", label: "Prices" }, { type: "service", label: "Recurring Service Notes" }]
   },
+  "Cleaning service": {
+    ...genericPack,
+    businessType: "Cleaning service",
+    name: "Cleaning Service",
+    assetLabel: "Property / Site",
+    assetPluralLabel: "Properties / Sites",
+    jobTypes: ["Once-off clean", "Weekly clean", "Deep clean", "Move-in/out clean", "Office clean", "Other"],
+    commonServices: ["Once-off clean", "Weekly clean", "Deep clean", "Move-in/out clean"]
+  },
   "Garden Service": {
     ...genericPack,
     businessType: "Garden Service",
@@ -171,6 +189,60 @@ export const businessPacks: Record<BusinessType, BusinessPack> = {
     assetLabel: "Property / Site",
     assetPluralLabel: "Properties / Sites",
     jobTypes: ["Mowing", "Garden cleanup", "Weekly service", "Tree trimming", "Maintenance", "Other"]
+  },
+  Landscaping: {
+    ...genericPack,
+    businessType: "Landscaping",
+    name: "Landscaping",
+    assetLabel: "Property / Site",
+    assetPluralLabel: "Properties / Sites",
+    jobTypes: ["Garden design", "Installation", "Lawn prep", "Irrigation", "Maintenance", "Other"],
+    commonServices: ["Garden design", "Installation", "Irrigation", "Maintenance"]
+  },
+  "Pool service": {
+    ...genericPack,
+    businessType: "Pool service",
+    name: "Pool Service",
+    assetLabel: "Pool / Property",
+    assetPluralLabel: "Pools / Properties",
+    jobTypes: ["Weekly pool service", "Green pool cleanup", "Pump repair", "Leak check", "Chemical balance", "Other"],
+    commonServices: ["Weekly pool service", "Green pool cleanup", "Pump repair", "Chemical balance"]
+  },
+  "Pest control": {
+    ...genericPack,
+    businessType: "Pest control",
+    name: "Pest Control",
+    assetLabel: "Property / Site",
+    assetPluralLabel: "Properties / Sites",
+    jobTypes: ["Inspection", "Treatment", "Follow-up", "Rodent control", "Termite treatment", "Other"],
+    commonServices: ["Inspection", "Treatment", "Follow-up", "Rodent control"]
+  },
+  "Security installer": {
+    ...genericPack,
+    businessType: "Security installer",
+    name: "Security Installer",
+    assetLabel: "Site / System",
+    assetPluralLabel: "Sites / Systems",
+    jobTypes: ["Alarm installation", "Camera installation", "Fault finding", "Access control", "Maintenance", "Other"],
+    commonServices: ["Alarm installation", "Camera installation", "Fault finding", "Access control"]
+  },
+  "Construction / renovations": {
+    ...genericPack,
+    businessType: "Construction / renovations",
+    name: "Construction / Renovations",
+    assetLabel: "Site",
+    assetPluralLabel: "Sites",
+    jobTypes: ["Site visit", "Quote", "Renovation work", "Repair", "Snag list", "Other"],
+    commonServices: ["Site visit", "Renovation work", "Repair", "Snag list"]
+  },
+  Painter: {
+    ...genericPack,
+    businessType: "Painter",
+    name: "Painter",
+    assetLabel: "Property / Site",
+    assetPluralLabel: "Properties / Sites",
+    jobTypes: ["Interior painting", "Exterior painting", "Touch-ups", "Waterproofing", "Quote", "Other"],
+    commonServices: ["Interior painting", "Exterior painting", "Touch-ups", "Waterproofing"]
   },
   Handyman: {
     ...genericPack,
@@ -201,6 +273,8 @@ export const businessPacks: Record<BusinessType, BusinessPack> = {
   "Salon / Mobile Beauty": { ...genericPack, businessType: "Salon / Mobile Beauty", name: "Salon / Mobile Beauty", assetLabel: "Client Preference", assetPluralLabel: "Client Preferences", jobTypes: ["Appointment", "Treatment", "Consultation", "Follow-up", "Other"] },
   Tutor: { ...genericPack, businessType: "Tutor", name: "Tutor", assetLabel: "Student / Subject", assetPluralLabel: "Students / Subjects", jobTypes: ["Lesson", "Assessment", "Follow-up", "Exam prep", "Other"] },
   "Beauty Service": { ...genericPack, businessType: "Beauty Service", name: "Beauty Service", jobTypes: ["Appointment", "Treatment", "Consultation", "Follow-up", "Other"] },
+  "Pet groomer": { ...genericPack, businessType: "Pet groomer", name: "Pet Groomer", assetLabel: "Pet", assetPluralLabel: "Pets", jobTypes: ["Full groom", "Wash", "Nail trim", "De-shedding", "Pickup/drop-off", "Other"], commonServices: ["Full groom", "Wash", "Nail trim", "De-shedding"] },
+  "Interior designer": { ...genericPack, businessType: "Interior designer", name: "Interior Designer", assetLabel: "Project / Room", assetPluralLabel: "Projects / Rooms", jobTypes: ["Consultation", "Mood board", "Site visit", "Supplier quote", "Installation", "Other"], commonServices: ["Consultation", "Mood board", "Site visit", "Supplier quote"] },
   "Online Seller": { ...genericPack, businessType: "Online Seller", name: "Online Seller", jobLabel: "Order", jobTypes: ["Order", "Delivery", "Customer follow-up", "Return", "Other"] },
   Consultant: { ...genericPack, businessType: "Consultant", name: "Consultant", jobTypes: ["Consultation", "Discovery call", "Proposal", "Follow-up", "Session", "Other"] },
   Contractor: { ...genericPack, businessType: "Contractor", name: "Contractor", assetLabel: "Site", assetPluralLabel: "Sites", jobTypes: ["Site visit", "Quote", "Installation", "Repair", "Project work", "Other"] },

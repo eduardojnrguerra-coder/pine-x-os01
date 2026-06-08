@@ -1,4 +1,4 @@
-export type PlanId = "free" | "starter" | "pro" | "team" | "founding100";
+export type PlanId = "free" | "starter" | "pro" | "team" | "founding100" | "founding_100";
 
 export type Plan = {
   id: PlanId;
@@ -62,7 +62,7 @@ export const plans: Plan[] = [
     upgradeCta: "Choose Team"
   },
   {
-    id: "founding100",
+    id: "founding_100",
     name: "Founding 100",
     monthlyPrice: "R99/month while subscribed",
     bestFor: "The first 100 businesses helping shape Pocket OS",
@@ -82,5 +82,6 @@ export const freeLimits = {
 };
 
 export function getPlan(id: PlanId) {
-  return plans.find((plan) => plan.id === id) ?? plans[0];
+  const canonicalId = id === "founding100" ? "founding_100" : id;
+  return plans.find((plan) => plan.id === canonicalId) ?? plans[0];
 }

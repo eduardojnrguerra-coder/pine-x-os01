@@ -1,0 +1,2 @@
+export { buildGatewayPrompt } from "../contextBuilder";
+

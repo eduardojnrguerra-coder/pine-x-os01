@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, StyleSheet, Switch, View } from "react-native";
 import { router } from "expo-router";
 import { Button } from "@/src/components/Button";
@@ -7,6 +7,8 @@ import { Field } from "@/src/components/Field";
 import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
 import { useApp } from "@/src/state/AppContext";
+import { trackGrowthEvent } from "@/src/lib/analytics/growthEvents";
+import { trackSafeEvent } from "@/src/lib/analytics/track";
 import { spacing } from "@/src/theme";
 
 export default function FoundingOffer() {
@@ -22,6 +24,10 @@ export default function FoundingOffer() {
   });
   const [wantsSetupHelp, setWantsSetupHelp] = useState(false);
 
+  useEffect(() => {
+    trackSafeEvent("founding_100_viewed", { screen: "founding_offer", plan: state.currentPlan }).catch(() => undefined);
+  }, [state.currentPlan]);
+
   function patch(value: Partial<typeof form>) {
     setForm((current) => ({ ...current, ...value }));
   }
@@ -33,6 +39,7 @@ export default function FoundingOffer() {
       wantsSetupHelp,
       referralCode: form.referralCode.trim() || undefined
     });
+    trackGrowthEvent("founding_100_joined", { screen: "founding_offer", entityType: "growth" }).catch(() => undefined);
     Alert.alert("Request saved", "Your Founding 100 request is saved. Pine X will contact you.", [
       { text: "OK", onPress: () => router.back() }
     ]);
@@ -43,10 +50,10 @@ export default function FoundingOffer() {
       <Button title="Back" icon="arrow-back-outline" variant="ghost" size="small" onPress={() => router.back()} />
       <Text tone="label">Founding 100</Text>
       <Text tone="headline">Join the Founding 100</Text>
-      <Text tone="muted">Get Pro features for R99/month while subscribed and help shape Pine X Pocket OS before the public launch.</Text>
+      <Text tone="muted">Get Pro features for R99/month while subscribed and help shape Pine X Pocket OS before the public launch. Backend eligibility will enforce the first 100 businesses later.</Text>
 
       <Card>
-        {["Pro features", "Early access", "Priority feedback", "Setup/import help", "Founding Member badge", "Limited to first 100 businesses"].map((item) => (
+        {["Pro features", "R99/month while subscribed", "Priority feedback", "Setup/import help", "Founding 100 badge", "Backend max-100 check prepared later"].map((item) => (
           <Text key={item}>- {item}</Text>
         ))}
       </Card>

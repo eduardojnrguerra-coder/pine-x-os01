@@ -17,11 +17,11 @@ function isInvoice(document: MoneyDocument) {
 }
 
 function isWaitingQuote(document: MoneyDocument) {
-  return document.type === "Quote" && (document.status === "sent" || document.status === "accepted");
+  return document.type === "Quote" && document.status === "sent";
 }
 
 function isUnpaidDocument(document: MoneyDocument) {
-  return isInvoice(document) && (document.status === "sent" || document.status === "overdue");
+  return isInvoice(document) && (document.status === "sent" || document.status === "unpaid" || document.status === "part_paid" || document.status === "overdue");
 }
 
 function firstName(name: string) {

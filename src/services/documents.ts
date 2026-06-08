@@ -1,4 +1,4 @@
-import { BusinessProfile, Customer, DocumentType, LineItem, MoneyDocument, PricingMode } from "@/src/types";
+import { BusinessProfile, Customer, DocumentType, Job, LineItem, MoneyDocument, PricingMode } from "@/src/types";
 
 export function calculateDocumentTotals(
   items: Array<LineItem & { discount: number }>,
@@ -27,6 +27,7 @@ export function createMoneyDocument(input: {
   type: DocumentType;
   profile: BusinessProfile;
   customer?: Customer;
+  job?: Job;
   vatRegistered: boolean;
   vatNumber?: string;
   pricingMode: PricingMode;
@@ -55,6 +56,9 @@ export function createMoneyDocument(input: {
     customerName: input.customer?.name ?? "Walk-in customer",
     customerAddress: input.customer?.address ?? "",
     customerEmail: input.customer?.email ?? "",
+    customerId: input.customer?.id,
+    jobId: input.job?.id,
+    jobTitle: input.job?.title,
     lineItems: input.items,
     subtotal: totals.subtotal,
     vatAmount: totals.vatAmount,
@@ -62,7 +66,7 @@ export function createMoneyDocument(input: {
     paymentTerms: input.paymentTerms,
     bankingDetails: input.bankingDetails,
     notes: input.vatRegistered ? input.notes : `${input.notes ? `${input.notes} ` : ""}VAT not charged.`,
-    status: input.type === "Invoice" ? "sent" : "draft",
+    status: "draft",
     pineXBranding: input.pineXBranding
   };
 }

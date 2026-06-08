@@ -6,10 +6,14 @@ export function currentMonthKey(date = new Date()) {
 }
 
 export function blankUsage(userId: string, businessId?: string): MonthlyUsage {
+  const month = currentMonthKey();
+  const now = new Date().toISOString();
   return {
+    id: `usage-${userId}-${businessId ?? "no-business"}-${month}`,
     userId,
     businessId,
-    monthKey: currentMonthKey(),
+    monthKey: month,
+    month,
     jobsCreated: 0,
     customersCreated: 0,
     documentsCreated: 0,
@@ -17,7 +21,9 @@ export function blankUsage(userId: string, businessId?: string): MonthlyUsage {
     importsUsed: 0,
     automationsCreated: 0,
     teamMembersUsed: 0,
-    extraAiMessages: 0
+    extraAiMessages: 0,
+    createdAt: now,
+    updatedAt: now
   };
 }
 
@@ -25,7 +31,15 @@ export function ensureMonthlyUsage(usage: MonthlyUsage | undefined, userId: stri
   if (!usage || usage.userId !== userId || usage.businessId !== businessId || usage.monthKey !== currentMonthKey()) {
     return blankUsage(userId, businessId);
   }
-  return usage;
+  const fallback = blankUsage(userId, businessId);
+  return {
+    ...fallback,
+    ...usage,
+    id: usage.id ?? fallback.id,
+    month: usage.month ?? usage.monthKey,
+    createdAt: usage.createdAt ?? fallback.createdAt,
+    updatedAt: usage.updatedAt ?? usage.createdAt ?? fallback.updatedAt
+  };
 }
 
 export function getUsage(state: AppState) {

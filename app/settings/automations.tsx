@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { StyleSheet, Switch, View } from "react-native";
 import { Button } from "@/src/components/Button";
 import { Card } from "@/src/components/Card";
+import { PineXAutomationPrompt } from "@/src/components/PineXAutomationPrompt";
 import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
 import { useApp } from "@/src/state/AppContext";
@@ -18,6 +19,14 @@ export default function SmartAutomations() {
       <Text tone="label">Smart Automations</Text>
       <Text tone="headline">Smart Automations</Text>
       <Text tone="muted">Pocket OS can remind you when work needs attention.</Text>
+
+      <PineXAutomationPrompt
+        title="Request a Quick Automation"
+        copy="When the built-in reminders are not enough, Pine X Systems can build custom updates, workflows, and integrations for your business."
+        locationInApp="Automations"
+        prefill="Need a quick automation beyond the built-in smart automations."
+        compact
+      />
 
       {state.automations.map((automation) => (
         <Card key={automation.id}>

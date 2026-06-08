@@ -5,16 +5,25 @@ import { initialState } from "@/src/data/mockData";
 import { PlanId } from "@/src/config/plans";
 import { createSubscriptionState } from "@/src/lib/billing/subscriptionState";
 import { ensureMonthlyUsage } from "@/src/lib/billing/usageTracker";
+import { mergePublicProfileWithBusinessProfile } from "@/src/lib/growth/publicBusinessProfile";
+import { trackSafeEvent } from "@/src/lib/analytics/track";
 import { AppState, Asset, BusinessProfile, Customer, DocumentStatus, Job, MoneyDocument, NotificationPreferences, SaveStatus } from "@/src/types";
 import { AIChatMessage, AIMemoryEntry, AssistantStyle } from "@/src/types/ai";
 import { AutomationTemplate, AutomationTemplateId } from "@/src/types/automations";
 import { FoundingAccessRequest, MonthlyUsage, SetupHelpRequest, SubscriptionState, UpgradeInterest } from "@/src/types/billing";
 import { CalendarSyncSettings } from "@/src/types/calendar";
 import { ContactsSyncSettings } from "@/src/types/contacts";
-import { BetaFeedback } from "@/src/types/feedback";
-import { ReferralInfo } from "@/src/types/growth";
+import { BetaExitSurvey, BetaFeedback, BetaUser } from "@/src/types/feedback";
+import { PublicBusinessProfile, PublicRequest, Referral, ReferralInfo, ReviewRequest, ShareEvent } from "@/src/types/growth";
 import { RememberDraft, RememberItem } from "@/src/types/remember";
 import { SetupStatus, SetupTaskId } from "@/src/types/setup";
+import { AutomationRequest } from "@/src/types/automationRequests";
+import { IntegrationConnection, IntegrationRequest, SyncLog, WebhookEndpoint, WebhookEvent } from "@/src/types/integrations";
+import type { CloudAuthState, AppSyncState } from "@/src/types/sync";
+import { isSupabaseConfigured } from "@/src/lib/supabase/client";
+import { restoreAuthSession, logoutSupabase } from "@/src/lib/supabase/auth";
+import { getFailedSyncCount, getPendingSyncCount } from "@/src/lib/sync/syncStatus";
+import { queueSync } from "@/src/lib/sync/syncQueue";
 
 const STORAGE_KEY = "pine-x-pocket-os-state";
 
@@ -44,6 +53,15 @@ type AppContextValue = {
   saveFoundingRequest: (request: Omit<FoundingAccessRequest, "id" | "userId" | "businessId" | "createdAt">) => void;
   saveSetupHelpRequest: (request: Omit<SetupHelpRequest, "id" | "userId" | "businessId" | "createdAt">) => void;
   saveBetaFeedback: (feedback: Omit<BetaFeedback, "id" | "userId" | "businessId" | "timestamp">) => void;
+  updateBetaUser: (patch: Partial<BetaUser>) => void;
+  saveBetaExitSurvey: (survey: Omit<BetaExitSurvey, "id" | "userId" | "businessId" | "createdAt">) => void;
+  updatePublicBusinessProfile: (patch: Partial<PublicBusinessProfile>) => void;
+  savePublicRequest: (request: Omit<PublicRequest, "id" | "createdAt" | "status"> & { status?: PublicRequest["status"] }) => string;
+  saveReferral: (referral: Omit<Referral, "id" | "userId" | "businessId" | "createdAt" | "updatedAt">) => string;
+  saveReviewRequest: (request: Omit<ReviewRequest, "id" | "userId" | "businessId" | "createdAt">) => string;
+  saveShareEvent: (event: Omit<ShareEvent, "id" | "userId" | "businessId" | "createdAt">) => string;
+  saveAutomationRequest: (request: Omit<AutomationRequest, "id" | "userId" | "businessId" | "createdAt" | "updatedAt">) => string;
+  updateAutomationRequest: (id: string, patch: Partial<AutomationRequest>) => void;
   updateReferralInfo: (info: ReferralInfo) => void;
   updateNotifications: (notifications: Partial<NotificationPreferences>) => void;
   updateAutomation: (id: AutomationTemplateId, patch: Partial<AutomationTemplate>) => void;
@@ -63,6 +81,10 @@ type AppContextValue = {
   createOtherUserIsolationTestData: () => void;
   resetOnboarding: () => void;
   resetDemoData: () => Promise<void>;
+  setCloudAccount: (auth: Partial<CloudAuthState>) => void;
+  logoutCloudAccount: () => Promise<void>;
+  updateSyncState: (sync: Partial<AppSyncState>) => void;
+  moveLocalDataToCloudAccount: () => void;
 };
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -98,17 +120,35 @@ export function AppProvider({ children }: PropsWithChildren) {
           setState({
             ...initialState,
             ...parsed,
+            auth: { ...initialState.auth, ...parsed.auth, supabaseConfigured: isSupabaseConfigured() },
+            sync: { ...initialState.sync, ...parsed.sync },
             currentUser,
             businessId,
             currentPlan: parsed.currentPlan ?? initialState.currentPlan,
-            subscription: { ...initialState.subscription, ...parsed.subscription, planId: parsed.currentPlan ?? parsed.subscription?.planId ?? initialState.currentPlan },
+            subscription: {
+              ...initialState.subscription,
+              ...parsed.subscription,
+              id: parsed.subscription?.id ?? `sub-${currentUser.id}-${businessId ?? "no-business"}`,
+              userId: currentUser.id,
+              businessId,
+              provider: parsed.subscription?.provider ?? "mock",
+              planId: parsed.currentPlan ?? parsed.subscription?.planId ?? initialState.currentPlan
+            },
             monthlyUsage: ensureMonthlyUsage(parsed.monthlyUsage, currentUser.id, businessId),
             upgradeInterests: scopeRows(parsed.upgradeInterests, currentUser.id, businessId),
             foundingRequests: scopeRows(parsed.foundingRequests, currentUser.id, businessId),
             setupHelpRequests: scopeRows(parsed.setupHelpRequests, currentUser.id, businessId),
+            betaUser: parsed.betaUser ? { ...initialState.betaUser, ...parsed.betaUser, userId: currentUser.id, businessId } : initialState.betaUser,
             betaFeedback: scopeRows(parsed.betaFeedback, currentUser.id, businessId),
-            referralInfo: parsed.referralInfo,
+            betaExitSurveys: scopeRows(parsed.betaExitSurveys, currentUser.id, businessId),
+            betaInterviewNotes: scopeRows(parsed.betaInterviewNotes, currentUser.id, businessId),
             profile: { ...initialState.profile, ...parsed.profile },
+            referralInfo: parsed.referralInfo,
+            publicBusinessProfile: mergePublicProfileWithBusinessProfile(parsed.publicBusinessProfile, { ...initialState.profile, ...parsed.profile }, currentUser.id, businessId),
+            publicRequests: (parsed.publicRequests ?? initialState.publicRequests).map((request) => ({ ...request, businessId: request.businessId ?? businessId })),
+            referrals: scopeRows(parsed.referrals, currentUser.id, businessId) as Referral[],
+            reviewRequests: scopeRows(parsed.reviewRequests, currentUser.id, businessId) as ReviewRequest[],
+            shareEvents: scopeRows(parsed.shareEvents, currentUser.id, businessId) as ShareEvent[],
             assistantStyle: { ...initialState.assistantStyle, ...parsed.assistantStyle },
             notifications: { ...initialState.notifications, ...parsed.notifications },
             customers: scopeRows(parsed.customers, currentUser.id, businessId),
@@ -126,12 +166,56 @@ export function AppProvider({ children }: PropsWithChildren) {
             aiChatMessages: parsed.aiChatMessages ?? initialState.aiChatMessages,
             aiMemory: scopeRows(parsed.aiMemory, currentUser.id, businessId),
             knowledgeSources: scopeRows(parsed.knowledgeSources, currentUser.id, businessId),
-            knowledgeChunks: scopeRows(parsed.knowledgeChunks, currentUser.id, businessId)
+            knowledgeChunks: scopeRows(parsed.knowledgeChunks, currentUser.id, businessId),
+            automationRequests: scopeRows(parsed.automationRequests, currentUser.id, businessId) as AutomationRequest[],
+            integrationConnections: scopeRows(parsed.integrationConnections, currentUser.id, businessId) as IntegrationConnection[],
+            integrationRequests: scopeRows(parsed.integrationRequests, currentUser.id, businessId) as IntegrationRequest[],
+            syncLogs: scopeRows(parsed.syncLogs, currentUser.id, businessId) as SyncLog[],
+            webhookEndpoints: scopeRows(parsed.webhookEndpoints, currentUser.id, businessId) as WebhookEndpoint[],
+            webhookEvents: scopeRows(parsed.webhookEvents, currentUser.id, businessId) as WebhookEvent[]
           });
+        }
+      })
+      .then(async () => {
+        const restored = await restoreAuthSession().catch(() => undefined);
+        if (restored?.ok && restored.userId) {
+          const restoredUserId = restored.userId;
+          setState((current) => ({
+            ...current,
+            auth: {
+              ...current.auth,
+              mode: "cloud",
+              isLoggedIn: true,
+              userId: restoredUserId,
+              email: restored.email,
+              supabaseConfigured: isSupabaseConfigured(),
+              sessionRestoredAt: new Date().toISOString(),
+              lastAuthError: undefined
+            },
+            currentUser: { ...current.currentUser, id: restoredUserId },
+            businessId: current.auth.businessId ?? current.businessId
+          }));
         }
       })
       .finally(() => setHydrated(true));
   }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const pendingCount = getPendingSyncCount(state);
+    const failedCount = getFailedSyncCount(state);
+    if (pendingCount !== state.sync.pendingCount || failedCount !== state.sync.failedCount) {
+      setState((current) => ({
+        ...current,
+        sync: {
+          ...current.sync,
+          pendingCount,
+          failedCount,
+          status: failedCount ? "failed" : pendingCount ? "pending" : current.auth.mode === "cloud" ? "synced" : "local_only"
+        }
+      }));
+    }
+  }, [hydrated, state]);
 
   useEffect(() => {
     if (hydrated) {
@@ -164,23 +248,33 @@ export function AppProvider({ children }: PropsWithChildren) {
         })),
       addCustomer: (customer) => {
         const id = `c-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const now = new Date().toISOString();
         setState((current) => ({
           ...current,
-          monthlyUsage: { ...ensureMonthlyUsage(current.monthlyUsage, current.currentUser.id, current.businessId), customersCreated: ensureMonthlyUsage(current.monthlyUsage, current.currentUser.id, current.businessId).customersCreated + 1 },
+          monthlyUsage: { ...ensureMonthlyUsage(current.monthlyUsage, current.currentUser.id, current.businessId), customersCreated: ensureMonthlyUsage(current.monthlyUsage, current.currentUser.id, current.businessId).customersCreated + 1, updatedAt: now },
           customers: [{
             ...customer,
             id,
             userId: current.currentUser.id,
             businessId: current.businessId,
+            createdAt: customer.createdAt ?? now,
+            updatedAt: customer.updatedAt ?? now,
+            syncStatus: current.auth.mode === "cloud" ? "pending" : "local_only",
+            localUpdatedAt: now,
             contactSyncStatus: customer.contactSyncStatus ?? "not_connected"
           }, ...current.customers]
         }));
+        if (state.auth.mode === "cloud") queueSync({ table: "customers", recordId: id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
+        if (!state.customers.length) trackSafeEvent("first_customer_created", { screen: "app_context", entityType: "customer" }).catch(() => undefined);
         return id;
       },
       updateCustomer: (id, patch) =>
         setState((current) => ({
           ...current,
-          customers: current.customers.map((customer) => (customer.id === id ? { ...customer, ...patch } : customer))
+          customers: current.customers.map((customer) => {
+            const now = new Date().toISOString();
+            return customer.id === id ? { ...customer, ...patch, updatedAt: now, localUpdatedAt: now, syncStatus: current.auth.mode === "cloud" ? "pending" : customer.syncStatus ?? "local_only" } : customer;
+          })
         })),
       importCustomers: (customers) => {
         let count = 0;
@@ -190,6 +284,8 @@ export function AppProvider({ children }: PropsWithChildren) {
             id: `c-import-${Date.now()}-${index}`,
             userId: current.currentUser.id,
             businessId: current.businessId,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
             contactSyncStatus: customer.contactSyncStatus ?? "not_connected"
           }));
           count = stamped.length;
@@ -214,6 +310,7 @@ export function AppProvider({ children }: PropsWithChildren) {
             updatedAt: now
           }, ...(current.assets ?? [])]
         }));
+        if (state.auth.mode === "cloud") queueSync({ table: "jobs", recordId: id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
         return id;
       },
       updateAsset: (id, patch) =>
@@ -226,19 +323,22 @@ export function AppProvider({ children }: PropsWithChildren) {
         const now = new Date().toISOString();
         setState((current) => ({
           ...current,
-          monthlyUsage: { ...ensureMonthlyUsage(current.monthlyUsage, current.currentUser.id, current.businessId), jobsCreated: ensureMonthlyUsage(current.monthlyUsage, current.currentUser.id, current.businessId).jobsCreated + 1 },
+          monthlyUsage: { ...ensureMonthlyUsage(current.monthlyUsage, current.currentUser.id, current.businessId), jobsCreated: ensureMonthlyUsage(current.monthlyUsage, current.currentUser.id, current.businessId).jobsCreated + 1, updatedAt: now },
           jobs: [{
             ...job,
             id,
             userId: current.currentUser.id,
             businessId: current.businessId,
             createdAt: job.createdAt ?? now,
+            updatedAt: job.updatedAt ?? now,
             scheduledAt: job.scheduledAt ?? job.dueDate,
             latestUpdate: job.latestUpdate ?? "Job created.",
             latestUpdateAt: job.latestUpdateAt ?? now,
             latestUpdateBy: job.latestUpdateBy ?? "You",
             activityLog: job.activityLog ?? [{ id: `a-${Date.now()}`, text: "Job created", createdAt: now }],
             paymentStatus: job.paymentStatus ?? "Not invoiced",
+            syncStatus: current.auth.mode === "cloud" ? "pending" : "local_only",
+            localUpdatedAt: now,
             calendarSyncStatus: job.calendarSyncStatus ?? "not_connected"
           }, ...current.jobs]
         }));
@@ -255,6 +355,7 @@ export function AppProvider({ children }: PropsWithChildren) {
             businessId: current.businessId,
             customerId: job.customerId || current.customers.find((customer) => customer.name.toLowerCase() === job.customerName?.toLowerCase())?.id || "",
             createdAt: job.createdAt ?? now,
+            updatedAt: job.updatedAt ?? now,
             scheduledAt: job.scheduledAt ?? job.dueDate,
             latestUpdate: job.latestUpdate ?? "Imported from file.",
             latestUpdateAt: job.latestUpdateAt ?? now,
@@ -281,6 +382,7 @@ export function AppProvider({ children }: PropsWithChildren) {
               ...job,
               status,
               completedAt: status === "Completed" ? now : job.completedAt,
+              updatedAt: now,
               latestUpdate: status === "Completed" ? "Job completed. Invoice still needs to be sent." : `Job marked ${status}.`,
               latestUpdateAt: now,
               latestUpdateBy: "You",
@@ -294,22 +396,31 @@ export function AppProvider({ children }: PropsWithChildren) {
       updateJob: (id, patch) =>
         setState((current) => ({
           ...current,
-          jobs: current.jobs.map((job) => (job.id === id ? { ...job, ...patch } : job))
+          jobs: current.jobs.map((job) => {
+            const now = new Date().toISOString();
+            return job.id === id ? { ...job, ...patch, updatedAt: now, localUpdatedAt: now, syncStatus: current.auth.mode === "cloud" ? "pending" : job.syncStatus ?? "local_only" } : job;
+          })
         })),
       addDocument: (document) => {
         const id = `d-${Date.now()}`;
+        const now = new Date().toISOString();
+        const isFirstQuote = !(state.documents ?? []).some((item) => item.type === "Quote") && document.type === "Quote";
+        const isFirstInvoice = !(state.documents ?? []).some((item) => item.type !== "Quote") && document.type !== "Quote";
         setState((current) => ({
           ...current,
-          monthlyUsage: { ...ensureMonthlyUsage(current.monthlyUsage, current.currentUser.id, current.businessId), documentsCreated: ensureMonthlyUsage(current.monthlyUsage, current.currentUser.id, current.businessId).documentsCreated + 1 },
-          documents: [{ ...document, id, userId: current.currentUser.id, businessId: current.businessId }, ...(current.documents ?? [])]
+          monthlyUsage: { ...ensureMonthlyUsage(current.monthlyUsage, current.currentUser.id, current.businessId), documentsCreated: ensureMonthlyUsage(current.monthlyUsage, current.currentUser.id, current.businessId).documentsCreated + 1, updatedAt: now },
+          documents: [{ ...document, id, userId: current.currentUser.id, businessId: current.businessId, createdAt: document.createdAt ?? now, updatedAt: document.updatedAt ?? now, syncStatus: current.auth.mode === "cloud" ? "pending" : "local_only", localUpdatedAt: now }, ...(current.documents ?? [])]
         }));
+        if (state.auth.mode === "cloud") queueSync({ table: "documents", recordId: id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
+        if (isFirstQuote) trackSafeEvent("first_quote_created", { screen: "app_context", entityType: "quote" }).catch(() => undefined);
+        if (isFirstInvoice) trackSafeEvent("first_invoice_created", { screen: "app_context", entityType: "invoice" }).catch(() => undefined);
         return id;
       },
       updateDocumentStatus: (id, status) =>
         setState((current) => ({
           ...current,
           documents: (current.documents ?? []).map((document) =>
-            document.id === id ? { ...document, status } : document
+            document.id === id ? { ...document, status, updatedAt: new Date().toISOString(), localUpdatedAt: new Date().toISOString(), syncStatus: current.auth.mode === "cloud" ? "pending" : document.syncStatus ?? "local_only" } : document
           )
         })),
       convertQuoteToInvoice: (id) =>
@@ -317,15 +428,29 @@ export function AppProvider({ children }: PropsWithChildren) {
           ...current,
           documents: (current.documents ?? []).map((document) =>
             document.id === id && document.type === "Quote"
-              ? { ...document, type: document.vatRegistered ? "Tax Invoice" : "Invoice", status: "draft", number: `INV-${Date.now().toString().slice(-5)}` }
+              ? { ...document, type: document.vatRegistered ? "Tax Invoice" : "Invoice", status: "draft", number: `INV-${Date.now().toString().slice(-5)}`, updatedAt: new Date().toISOString() }
               : document
           )
         })),
-      setCurrentPlan: (plan) => setState((current) => ({ ...current, currentPlan: plan, subscription: { ...current.subscription, ...createSubscriptionState(plan, plan === "founding100" || current.subscription?.foundingMember), planId: plan } })),
+      setCurrentPlan: (plan) => {
+        trackSafeEvent("plan_changed", { screen: "app_context", plan }).catch(() => undefined);
+        setState((current) => ({
+          ...current,
+          currentPlan: plan,
+          subscription: {
+            ...current.subscription,
+            ...createSubscriptionState(plan, plan === "founding100" || plan === "founding_100" || current.subscription?.foundingMember),
+            id: current.subscription?.id ?? `sub-${current.currentUser.id}-${current.businessId ?? "no-business"}`,
+            userId: current.currentUser.id,
+            businessId: current.businessId,
+            planId: plan
+          }
+        }));
+      },
       incrementUsage: (key, amount = 1) =>
         setState((current) => {
           const usage = ensureMonthlyUsage(current.monthlyUsage, current.currentUser.id, current.businessId);
-          return { ...current, monthlyUsage: { ...usage, [key]: usage[key] + amount } };
+          return { ...current, monthlyUsage: { ...usage, [key]: usage[key] + amount, updatedAt: new Date().toISOString() } };
         }),
       resetMonthlyUsage: () =>
         setState((current) => ({ ...current, monthlyUsage: ensureMonthlyUsage(undefined, current.currentUser.id, current.businessId) })),
@@ -333,7 +458,14 @@ export function AppProvider({ children }: PropsWithChildren) {
         setState((current) => ({
           ...current,
           currentPlan: patch.planId ?? current.currentPlan,
-          subscription: { ...current.subscription, ...patch, updatedAt: new Date().toISOString() }
+          subscription: {
+            ...current.subscription,
+            ...patch,
+            id: current.subscription?.id ?? `sub-${current.currentUser.id}-${current.businessId ?? "no-business"}`,
+            userId: current.currentUser.id,
+            businessId: current.businessId,
+            updatedAt: new Date().toISOString()
+          }
         })),
       saveUpgradeInterest: (plan, source) =>
         setState((current) => ({
@@ -370,15 +502,154 @@ export function AppProvider({ children }: PropsWithChildren) {
           }, ...(current.setupHelpRequests ?? [])]
         })),
       saveBetaFeedback: (feedback) =>
-        setState((current) => ({
-          ...current,
-          betaFeedback: [{
-            ...feedback,
-            id: `feedback-${Date.now()}`,
+        setState((current) => {
+          const now = new Date().toISOString();
+          return {
+            ...current,
+            betaUser: current.betaUser ? { ...current.betaUser, feedbackCount: (current.betaUser.feedbackCount ?? 0) + 1, lastActiveAt: now, updatedAt: now } : current.betaUser,
+            betaFeedback: [{
+              ...feedback,
+              id: `feedback-${Date.now()}`,
+              userId: current.currentUser.id,
+              businessId: current.businessId,
+              timestamp: now
+            }, ...(current.betaFeedback ?? [])]
+          };
+        }),
+      updateBetaUser: (patch) =>
+        setState((current) => {
+          const now = new Date().toISOString();
+          const currentBetaUser = current.betaUser ?? {
+            id: `beta-${current.currentUser.id}`,
             userId: current.currentUser.id,
             businessId: current.businessId,
-            timestamp: new Date().toISOString()
-          }, ...(current.betaFeedback ?? [])]
+            inviteCode: "POCKET-BETA",
+            status: "active",
+            feedbackCount: 0,
+            joinedAt: now,
+            createdAt: now,
+            updatedAt: now
+          };
+          return {
+            ...current,
+            betaUser: {
+              ...currentBetaUser,
+              ...patch,
+              userId: current.currentUser.id,
+              businessId: current.businessId,
+              updatedAt: now
+            }
+          };
+        }),
+      saveBetaExitSurvey: (survey) =>
+        setState((current) => ({
+          ...current,
+          betaUser: current.betaUser ? { ...current.betaUser, status: "completed", updatedAt: new Date().toISOString() } : current.betaUser,
+          betaExitSurveys: [{
+            ...survey,
+            id: `beta-survey-${Date.now()}`,
+            userId: current.currentUser.id,
+            businessId: current.businessId,
+            createdAt: new Date().toISOString()
+          }, ...(current.betaExitSurveys ?? [])]
+        })),
+      updatePublicBusinessProfile: (patch) =>
+        setState((current) => {
+          const now = new Date().toISOString();
+          return {
+            ...current,
+            publicBusinessProfile: {
+              ...mergePublicProfileWithBusinessProfile(current.publicBusinessProfile, current.profile, current.currentUser.id, current.businessId),
+              ...patch,
+              userId: current.currentUser.id,
+              businessId: current.businessId,
+              updatedAt: now
+            }
+          };
+        }),
+      savePublicRequest: (request) => {
+        const id = `public-request-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        setState((current) => ({
+          ...current,
+          publicRequests: [{
+            ...request,
+            id,
+            businessId: current.businessId,
+            status: request.status ?? "new",
+            createdAt: new Date().toISOString()
+          }, ...(current.publicRequests ?? [])]
+        }));
+        if (state.auth.mode === "cloud") queueSync({ table: "custom_automation_requests", recordId: id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
+        return id;
+      },
+      saveReferral: (referral) => {
+        const id = `referral-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const now = new Date().toISOString();
+        setState((current) => ({
+          ...current,
+          referrals: [{
+            ...referral,
+            id,
+            userId: current.currentUser.id,
+            businessId: current.businessId,
+            createdAt: now,
+            updatedAt: now
+          }, ...(current.referrals ?? [])]
+        }));
+        return id;
+      },
+      saveReviewRequest: (request) => {
+        const id = `review-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        setState((current) => ({
+          ...current,
+          reviewRequests: [{
+            ...request,
+            id,
+            userId: current.currentUser.id,
+            businessId: current.businessId,
+            createdAt: new Date().toISOString()
+          }, ...(current.reviewRequests ?? [])]
+        }));
+        return id;
+      },
+      saveShareEvent: (event) => {
+        const id = `share-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        setState((current) => ({
+          ...current,
+          shareEvents: [{
+            ...event,
+            id,
+            userId: current.currentUser.id,
+            businessId: current.businessId,
+            createdAt: new Date().toISOString()
+          }, ...(current.shareEvents ?? [])]
+        }));
+        return id;
+      },
+      saveAutomationRequest: (request) => {
+        const id = `automation-request-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const now = new Date().toISOString();
+        setState((current) => ({
+          ...current,
+          automationRequests: [{
+            ...request,
+            id,
+            userId: current.currentUser.id,
+            businessId: current.businessId,
+            createdAt: now,
+            updatedAt: now,
+            syncStatus: current.auth.mode === "cloud" ? "pending" : "local_only",
+            localUpdatedAt: now
+          }, ...(current.automationRequests ?? [])]
+        }));
+        return id;
+      },
+      updateAutomationRequest: (id, patch) =>
+        setState((current) => ({
+          ...current,
+          automationRequests: (current.automationRequests ?? []).map((request) =>
+            request.id === id ? { ...request, ...patch, updatedAt: new Date().toISOString() } : request
+          )
         })),
       updateReferralInfo: (info) =>
         setState((current) => ({ ...current, referralInfo: { ...current.referralInfo, ...info } })),
@@ -562,7 +833,88 @@ export function AppProvider({ children }: PropsWithChildren) {
       resetDemoData: async () => {
         await AsyncStorage.removeItem(STORAGE_KEY);
         setState(freshInitialState());
-      }
+      },
+      setCloudAccount: (auth) =>
+        setState((current) => {
+          const userId = auth.userId ?? current.currentUser.id;
+          const businessId = auth.businessId ?? current.businessId ?? `business-${Date.now()}`;
+          const businessName = auth.businessName ?? (current.profile.businessName || "My Business");
+          const now = new Date().toISOString();
+          return {
+            ...current,
+            auth: {
+              ...current.auth,
+              ...auth,
+              mode: "cloud",
+              isLoggedIn: true,
+              userId,
+              businessId,
+              businessName,
+              supabaseConfigured: isSupabaseConfigured(),
+              sessionRestoredAt: auth.sessionRestoredAt ?? now,
+              lastAuthError: undefined
+            },
+            currentUser: {
+              ...current.currentUser,
+              id: userId,
+              displayName: current.currentUser.displayName || current.profile.ownerName || "Owner"
+            },
+            businessId,
+            profile: { ...current.profile, businessName },
+            subscription: {
+              ...current.subscription,
+              id: current.subscription?.id ?? `sub-${userId}-${businessId}`,
+              userId,
+              businessId,
+              provider: current.subscription?.provider ?? "mock",
+              createdAt: current.subscription?.createdAt ?? now,
+              updatedAt: now
+            },
+            monthlyUsage: ensureMonthlyUsage({ ...current.monthlyUsage, userId, businessId }, userId, businessId),
+            sync: {
+              ...current.sync,
+              status: "pending",
+              supabaseStatus: isSupabaseConfigured() ? "unknown" : "not_configured"
+            }
+          };
+        }),
+      logoutCloudAccount: async () => {
+        await logoutSupabase().catch(() => undefined);
+        setState((current) => ({
+          ...current,
+          auth: {
+            ...initialState.auth,
+            supabaseConfigured: isSupabaseConfigured()
+          },
+          sync: {
+            ...current.sync,
+            status: "local_only",
+            supabaseStatus: isSupabaseConfigured() ? "unknown" : "not_configured"
+          }
+        }));
+      },
+      updateSyncState: (sync) =>
+        setState((current) => ({
+          ...current,
+          sync: { ...current.sync, ...sync }
+        })),
+      moveLocalDataToCloudAccount: () =>
+        setState((current) => {
+          if (current.auth.mode !== "cloud" || !current.auth.userId) return current;
+          const now = new Date().toISOString();
+          const userId = current.auth.userId;
+          const businessId = current.auth.businessId ?? current.businessId;
+          return {
+            ...current,
+            currentUser: { ...current.currentUser, id: userId },
+            businessId,
+            customers: current.customers.map((item) => ({ ...item, userId, businessId, syncStatus: "pending", localUpdatedAt: now, updatedAt: item.updatedAt ?? now })),
+            jobs: current.jobs.map((item) => ({ ...item, userId, businessId, syncStatus: "pending", localUpdatedAt: now, updatedAt: item.updatedAt ?? now })),
+            documents: (current.documents ?? []).map((item) => ({ ...item, userId, businessId, syncStatus: "pending", localUpdatedAt: now, updatedAt: item.updatedAt ?? now })),
+            automationRequests: (current.automationRequests ?? []).map((item) => ({ ...item, userId, businessId, syncStatus: "pending", localUpdatedAt: now, updatedAt: item.updatedAt ?? now })),
+            sync: { ...current.sync, status: "pending", pendingCount: current.customers.length + current.jobs.length + (current.documents ?? []).length + (current.automationRequests ?? []).length }
+          };
+        })
     }),
     [hydrated, saveStatus, state]
   );

@@ -6,16 +6,27 @@ import type { ContactsSyncSettings, ContactSyncStatus } from "@/src/types/contac
 import type { RememberItem } from "@/src/types/remember";
 import type { SetupTask } from "@/src/types/setup";
 import type { FoundingAccessRequest, MonthlyUsage, SetupHelpRequest, SubscriptionState, UpgradeInterest } from "@/src/types/billing";
-import type { ReferralInfo } from "@/src/types/growth";
-import type { BetaFeedback } from "@/src/types/feedback";
+import type { PublicBusinessProfile, PublicRequest, Referral, ReferralInfo, ReviewRequest, ShareEvent } from "@/src/types/growth";
+import type { BetaExitSurvey, BetaFeedback, BetaInterviewNote, BetaUser } from "@/src/types/feedback";
+import type { AutomationRequest } from "@/src/types/automationRequests";
+import type { IntegrationConnection, IntegrationRequest, SyncLog, WebhookEndpoint, WebhookEvent } from "@/src/types/integrations";
+import type { AppSyncState, CloudAuthState, RecordSyncStatus } from "@/src/types/sync";
 
 export type BusinessType =
   | "Mechanic"
   | "Mobile Mechanic"
+  | "Diesel mechanic"
   | "Electrician"
   | "Plumber"
   | "Cleaner"
+  | "Cleaning service"
   | "Garden Service"
+  | "Landscaping"
+  | "Pool service"
+  | "Pest control"
+  | "Security installer"
+  | "Construction / renovations"
+  | "Painter"
   | "Handyman"
   | "Solar Installer"
   | "Generator Repair"
@@ -24,6 +35,8 @@ export type BusinessType =
   | "Salon / Mobile Beauty"
   | "Tutor"
   | "Beauty Service"
+  | "Pet groomer"
+  | "Interior designer"
   | "Online Seller"
   | "Consultant"
   | "Contractor"
@@ -72,6 +85,12 @@ export type Customer = {
   contactSyncEnabled?: boolean;
   lastContactSyncAt?: string;
   contactSyncStatus?: ContactSyncStatus;
+  createdAt?: string;
+  updatedAt?: string;
+  syncStatus?: RecordSyncStatus;
+  lastSyncedAt?: string;
+  localUpdatedAt?: string;
+  remoteUpdatedAt?: string;
 };
 
 export type JobStatus =
@@ -133,6 +152,7 @@ export type Job = {
   status: JobStatus;
   priority?: "Normal" | "Urgent";
   createdAt?: string;
+  updatedAt?: string;
   scheduledAt?: string;
   dropOffTime?: string;
   arrivalTime?: string;
@@ -177,6 +197,10 @@ export type Job = {
   calendarSyncEnabled?: boolean;
   lastCalendarSyncAt?: string;
   calendarSyncStatus?: CalendarSyncStatus;
+  syncStatus?: RecordSyncStatus;
+  lastSyncedAt?: string;
+  localUpdatedAt?: string;
+  remoteUpdatedAt?: string;
 };
 
 export type Asset = {
@@ -243,7 +267,7 @@ export type NotificationPreferences = {
 };
 
 export type DocumentType = "Quote" | "Invoice" | "Tax Invoice";
-export type DocumentStatus = "draft" | "sent" | "accepted" | "paid" | "overdue" | "cancelled";
+export type DocumentStatus = "draft" | "sent" | "accepted" | "declined" | "expired" | "unpaid" | "part_paid" | "paid" | "overdue" | "cancelled";
 export type PricingMode = "vatInclusive" | "vatExclusive";
 
 export type MoneyDocument = {
@@ -265,6 +289,9 @@ export type MoneyDocument = {
   customerAddress: string;
   customerEmail: string;
   customerVatNumber?: string;
+  customerId?: string;
+  jobId?: string;
+  jobTitle?: string;
   lineItems: Array<LineItem & { discount: number }>;
   subtotal: number;
   vatAmount: number;
@@ -274,9 +301,17 @@ export type MoneyDocument = {
   notes: string;
   status: DocumentStatus;
   pineXBranding: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  syncStatus?: RecordSyncStatus;
+  lastSyncedAt?: string;
+  localUpdatedAt?: string;
+  remoteUpdatedAt?: string;
 };
 
 export type AppState = {
+  auth: CloudAuthState;
+  sync: AppSyncState;
   onboardingComplete: boolean;
   currentPlan: PlanId;
   subscription: SubscriptionState;
@@ -285,7 +320,15 @@ export type AppState = {
   foundingRequests: FoundingAccessRequest[];
   setupHelpRequests: SetupHelpRequest[];
   referralInfo?: ReferralInfo;
+  publicBusinessProfile: PublicBusinessProfile;
+  publicRequests: PublicRequest[];
+  referrals: Referral[];
+  reviewRequests: ReviewRequest[];
+  shareEvents: ShareEvent[];
+  betaUser?: BetaUser;
   betaFeedback: BetaFeedback[];
+  betaExitSurveys: BetaExitSurvey[];
+  betaInterviewNotes: BetaInterviewNote[];
   currentUser: AppUser;
   businessId?: string;
   profile: BusinessProfile;
@@ -307,6 +350,12 @@ export type AppState = {
   aiMemory: AIMemoryEntry[];
   knowledgeSources: KnowledgeSource[];
   knowledgeChunks: KnowledgeChunk[];
+  automationRequests: AutomationRequest[];
+  integrationConnections: IntegrationConnection[];
+  integrationRequests: IntegrationRequest[];
+  syncLogs: SyncLog[];
+  webhookEndpoints: WebhookEndpoint[];
+  webhookEvents: WebhookEvent[];
 };
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";

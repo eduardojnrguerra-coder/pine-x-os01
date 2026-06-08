@@ -5,7 +5,10 @@ import { Badge } from "@/src/components/Badge";
 import { Button } from "@/src/components/Button";
 import { Card } from "@/src/components/Card";
 import { Field } from "@/src/components/Field";
+import { HelpIcon } from "@/src/components/help/HelpIcon";
+import { HelpLink } from "@/src/components/help/HelpLink";
 import { OptionChip } from "@/src/components/OptionChip";
+import { PineXAutomationPrompt } from "@/src/components/PineXAutomationPrompt";
 import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
 import { extractRememberItemFromText } from "@/src/lib/ai/rememberSearch";
@@ -235,7 +238,10 @@ export default function ImportData() {
       <Text tone="muted">Imports used this month: {state.monthlyUsage.importsUsed} / {planImportLimit === "unlimited" ? "unlimited" : planImportLimit}</Text>
 
       <Card>
-        <Text tone="title">What should Pocket OS look for?</Text>
+        <View style={styles.helpRow}>
+          <Text tone="title">What should Pocket OS look for?</Text>
+          <HelpIcon articleId="csv_import" />
+        </View>
         <View style={styles.importOptions}>
           <Button title="Import from Contacts" icon="people-outline" variant="secondary" size="normal" onPress={() => router.push("/settings/contacts-sync" as never)} />
           <Button title="Upload Excel/CSV" icon="document-attach-outline" variant="secondary" size="normal" onPress={() => Alert.alert("Upload coming next", "For now, paste CSV text below. Excel file picking can connect here with a preview first.")} />
@@ -251,6 +257,7 @@ export default function ImportData() {
 
       <Card>
         <Field label="File name (optional)" value={fileName} placeholder="clients.csv, id-photo.jpg, invoices.pdf" onChangeText={setFileName} />
+        <HelpLink articleId="csv_import" label="What is a CSV file?" />
         <Field label="Paste a list or CSV" value={text} multiline onChangeText={setText} />
         <Button title="Check these before importing" icon="scan-outline" onPress={analyse} disabled={!text.trim()} />
         <Text tone="muted">CSV is supported now. Excel, PDFs, Word docs, screenshots, and OCR are coming soon.</Text>
@@ -334,6 +341,14 @@ export default function ImportData() {
         <Text style={styles.lightText}>Send us your client/job list and we'll set it up for you. R999 setup service.</Text>
         <Button title="Request Setup Help" icon="mail-outline" variant="secondary" onPress={() => Linking.openURL("mailto:hello@pinexsystems.com?subject=Pocket%20OS%20setup%20help")} />
       </Card>
+
+      <PineXAutomationPrompt
+        title="Need help importing your old data?"
+        copy="Pine X Systems can clean up spreadsheets, map columns, and build an import workflow for Pocket OS."
+        locationInApp="Import Data"
+        prefill="Need help importing my old data into Pocket OS."
+        compact
+      />
     </Screen>
   );
 }
@@ -472,5 +487,11 @@ const styles = StyleSheet.create({
   },
   lightText: {
     color: colors.surface
+  },
+  helpRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md
   }
 });
