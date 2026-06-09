@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Linking, Pressable, StyleSheet, View } from "react-native";
+import { Alert, Image, Linking, Pressable, StyleSheet, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams } from "expo-router";
 import { Badge } from "@/src/components/Badge";
 import { Button } from "@/src/components/Button";
@@ -34,6 +35,8 @@ function fallbackChecklist(job: Job): JobChecklistItem[] {
     done: job.status === "Completed" || job.status === "Paid" ? index < 5 : false
   }));
 }
+
+type PhotoKind = "before" | "during" | "after";
 
 export default function JobDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -165,6 +168,32 @@ export default function JobDetail() {
       activityLog: [...(currentJob.activityLog ?? []), { id: `a-${Date.now()}`, text: "Note added", createdAt: now }]
     });
     setNoteText("");
+  }
+
+  async function addPhoto(kind: PhotoKind) {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert("Gallery not allowed", "You can still use the job without photos. Allow photo access later if you want before and after pictures.");
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.75,
+      allowsMultipleSelection: false
+    });
+    if (result.canceled || !result.assets.length) return;
+    const uri = result.assets[0].uri;
+    const currentPhotos = currentJob.photos ?? { before: [], during: [], after: [] };
+    const nextPhotos = {
+      ...currentPhotos,
+      [kind]: [...(currentPhotos[kind] ?? []), uri]
+    };
+    updateJob(currentJob.id, {
+      photos: nextPhotos,
+      latestUpdate: `${kind === "before" ? "Before" : kind === "during" ? "During" : "After"} photo added.`,
+      latestUpdateAt: new Date().toISOString(),
+      activityLog: [...(currentJob.activityLog ?? []), { id: `a-${Date.now()}`, text: `${kind} photo added`, createdAt: new Date().toISOString() }]
+    });
   }
 
   function rememberRoute(type: string, title: string, description: string, price?: number) {
@@ -357,9 +386,9 @@ export default function JobDetail() {
 
       <Card>
         <Text tone="title">Photos</Text>
-        <PhotoSlot title="Before photos" button="Add before photo" />
-        <PhotoSlot title="During photos" button="Add during photo" />
-        <PhotoSlot title="After photos" button="Add after photo" />
+        <PhotoSlot title="Before photos" button="Add before photo" photos={currentJob.photos?.before ?? []} onAdd={() => addPhoto("before")} />
+        <PhotoSlot title="During photos" button="Add during photo" photos={currentJob.photos?.during ?? []} onAdd={() => addPhoto("during")} />
+        <PhotoSlot title="After photos" button="Add after photo" photos={currentJob.photos?.after ?? []} onAdd={() => addPhoto("after")} />
       </Card>
 
       <Card>
@@ -418,11 +447,16 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-function PhotoSlot({ title, button }: { title: string; button: string }) {
+function PhotoSlot({ title, button, photos, onAdd }: { title: string; button: string; photos: string[]; onAdd: () => void }) {
   return (
     <View style={styles.photoSlot}>
       <Text>{title}</Text>
-      <Button title={button} icon="camera-outline" variant="secondary" size="normal" onPress={() => Alert.alert("Photo placeholder", "Photo upload can be connected here.")} />
+      {photos.length ? (
+        <View style={styles.photoGrid}>
+          {photos.map((uri) => <Image key={uri} source={{ uri }} style={styles.photoThumb} />)}
+        </View>
+      ) : <Text tone="muted">No photos yet.</Text>}
+      <Button title={button} icon="camera-outline" variant="secondary" size="normal" onPress={onAdd} />
     </View>
   );
 }
@@ -509,6 +543,17 @@ const styles = StyleSheet.create({
     borderStyle: "dashed",
     borderColor: colors.border,
     backgroundColor: colors.background
+  },
+  photoGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm
+  },
+  photoThumb: {
+    width: 86,
+    height: 86,
+    borderRadius: 12,
+    backgroundColor: colors.soft
   },
   timelineRow: {
     flexDirection: "row",

@@ -65,6 +65,7 @@ export const initialState: AppState = {
       vatRegistered: false,
       vatNumber: "",
       bankingDetails: "",
+      paymentLink: "",
       helpGoals: []
     },
     userId: "local-demo-user",
@@ -107,6 +108,7 @@ export const initialState: AppState = {
     vatRegistered: false,
     vatNumber: "",
     bankingDetails: "",
+    paymentLink: "",
     helpGoals: []
   },
   assistantStyle: {

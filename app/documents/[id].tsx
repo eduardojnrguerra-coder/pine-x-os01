@@ -1,4 +1,6 @@
 import { Alert, Linking, Share, StyleSheet, View } from "react-native";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
 import { useLocalSearchParams } from "expo-router";
 import { Badge } from "@/src/components/Badge";
 import { Button } from "@/src/components/Button";
@@ -11,6 +13,7 @@ import { UpgradeModal } from "@/src/components/UpgradeModal";
 import { trackEvent } from "@/src/lib/analytics/analytics";
 import { trackGrowthEvent } from "@/src/lib/analytics/growthEvents";
 import { isFeatureUnlocked } from "@/src/services/entitlements";
+import { buildDocumentHtml } from "@/src/services/documents";
 import { useApp } from "@/src/state/AppContext";
 import { colors, spacing } from "@/src/theme";
 import { formatDate, formatMoney } from "@/src/utils/format";
@@ -31,17 +34,44 @@ export default function DocumentPreview() {
   }
   const activeDocument = document;
 
-  function pdfAction(action: string) {
+  async function createPdf() {
+    const html = buildDocumentHtml(activeDocument);
+    const result = await Print.printToFileAsync({
+      html,
+      base64: false
+    });
+    return result.uri;
+  }
+
+  async function pdfAction(action: "Preview PDF" | "WhatsApp share" | "Email send" | "Download PDF") {
     if (!isFeatureUnlocked(state.currentPlan, "canGeneratePdfInvoices")) {
       setUpgradeOpen(true);
       return;
     }
-    Alert.alert(`${action} placeholder`, "PDF generation and sharing can be connected in the next build.");
-    trackEvent("invoice_sent_placeholder", { screen: "document_preview", entityType: "invoice", status: action }).catch(() => undefined);
+    try {
+      const uri = await createPdf();
+      if (action === "Preview PDF") {
+        await Print.printAsync({ uri });
+      } else if (action === "Email send") {
+        const subject = `${activeDocument.type} ${activeDocument.number} from ${activeDocument.businessName}`;
+        const body = `${whatsappMessage()}\n\nPDF generated from Pine X Pocket OS.`;
+        await Linking.openURL(`mailto:${activeDocument.customerEmail || ""}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`);
+      } else if (action === "WhatsApp share") {
+        await Linking.openURL(`https://wa.me/?text=${encodeURIComponent(whatsappMessage())}`).catch(() => Sharing.shareAsync(uri));
+      } else if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri, { mimeType: "application/pdf", dialogTitle: `${activeDocument.type} ${activeDocument.number}` });
+      } else {
+        await Share.share({ message: `${whatsappMessage()}\n\nPDF saved at: ${uri}` });
+      }
+      trackEvent(activeDocument.type === "Quote" ? "quote_sent" : "invoice_sent", { screen: "document_preview", entityType: activeDocument.type === "Quote" ? "quote" : "invoice", status: action }).catch(() => undefined);
+    } catch (error) {
+      console.warn("PDF action failed", error);
+      Alert.alert("Could not create PDF", "Please try again. Your quote or invoice is still saved.");
+    }
   }
 
   function whatsappMessage() {
-    const summary = `${activeDocument.type} #${activeDocument.number}\n${activeDocument.jobTitle ? `Work: ${activeDocument.jobTitle}\n` : ""}Total: ${formatMoney(activeDocument.total)}`;
+    const summary = `${activeDocument.type} #${activeDocument.number}\n${activeDocument.jobTitle ? `Work: ${activeDocument.jobTitle}\n` : ""}Total: ${formatMoney(activeDocument.total)}${activeDocument.paymentLink ? `\nPay here: ${activeDocument.paymentLink}` : ""}${activeDocument.quoteApprovalLink ? `\nApprove quote: ${activeDocument.quoteApprovalLink}` : ""}`;
     if (activeDocument.type === "Quote") {
       return `Hi ${activeDocument.customerName}, here's your quote from ${activeDocument.businessName}${activeDocument.jobTitle ? ` for ${activeDocument.jobTitle}` : ""}:\n${summary}${activeDocument.pineXBranding ? "\n\nCreated with Pine X Pocket OS" : ""}`;
     }
@@ -110,6 +140,8 @@ export default function DocumentPreview() {
         <Text tone="muted">{document.paymentTerms}</Text>
         <Text tone="muted">{document.bankingDetails}</Text>
         <Text>{document.notes}</Text>
+        {document.paymentLink ? <Text tone="muted">Payment link: {document.paymentLink}</Text> : null}
+        {document.quoteApprovalLink ? <Text tone="muted">Approval link: {document.quoteApprovalLink}</Text> : null}
         {document.pineXBranding ? <Text tone="muted">Created with Pine X Pocket OS - upgrade to Starter to remove this branding.</Text> : null}
       </Card>
 
@@ -147,9 +179,9 @@ export default function DocumentPreview() {
           </>
         )}
         <Button title="Preview PDF" icon="eye-outline" onPress={() => pdfAction("Preview PDF")} />
-        <Button title="Share via WhatsApp" icon="logo-whatsapp" variant="secondary" onPress={() => pdfAction("WhatsApp share")} />
-        <Button title="Send by Email" icon="mail-outline" variant="secondary" onPress={() => pdfAction("Email send")} />
-        <Button title="Download PDF" icon="download-outline" variant="secondary" onPress={() => pdfAction("Download PDF")} />
+        <Button title="Share PDF via WhatsApp" icon="logo-whatsapp" variant="secondary" onPress={() => pdfAction("WhatsApp share")} />
+        <Button title="Send PDF by Email" icon="mail-outline" variant="secondary" onPress={() => pdfAction("Email send")} />
+        <Button title="Share / Save PDF" icon="download-outline" variant="secondary" onPress={() => pdfAction("Download PDF")} />
       </Card>
 
       <PineXAutomationPrompt
@@ -165,7 +197,7 @@ export default function DocumentPreview() {
         visible={upgradeOpen}
         requiredPlan="pro"
         title="Unlock PDF quote and invoice sharing"
-        message="Pro unlocks tax invoice PDF generation placeholders, quote/invoice sharing, smart follow-ups, reports, and daily business summaries."
+        message="Pro unlocks real PDF quote and invoice generation, sharing, smart follow-ups, reports, and daily business summaries."
         onClose={() => setUpgradeOpen(false)}
         onStartTrial={() => {
           setCurrentPlan("pro");

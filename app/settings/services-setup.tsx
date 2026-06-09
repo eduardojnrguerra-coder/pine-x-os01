@@ -10,12 +10,27 @@ import { useApp } from "@/src/state/AppContext";
 import { colors, spacing } from "@/src/theme";
 
 export default function ServicesSetup() {
-  const { state, addServiceType, removeServiceType, updateSetupTask } = useApp();
+  const { state, addServiceType, removeServiceType, updateSetupTask, addRememberItem } = useApp();
   const [service, setService] = useState("");
+  const [description, setDescription] = useState("");
+  const [price, setPrice] = useState("");
 
   function add() {
-    addServiceType(service);
+    const cleanService = service.trim();
+    if (!cleanService) return;
+    addServiceType(cleanService);
+    addRememberItem({
+      type: "service",
+      title: cleanService,
+      description: description.trim() || `Standard ${cleanService} line item.`,
+      price: Number(price) || undefined,
+      quantity: 1,
+      tags: ["pricebook", "service"],
+      source: "manual"
+    });
     setService("");
+    setDescription("");
+    setPrice("");
     updateSetupTask("services", "started");
   }
 
@@ -33,11 +48,14 @@ export default function ServicesSetup() {
 
       <Card>
         <Field label="Service/job type" value={service} placeholder="Geyser repair, brake service, garden clean-up" onChangeText={setService} />
-        <Button title="Add service" icon="add-circle-outline" onPress={add} disabled={!service.trim()} />
+        <Field label="Description for quote/invoice" value={description} placeholder="What customers will see on the quote" onChangeText={setDescription} />
+        <Field label="Default price (optional)" value={price} keyboardType="numeric" placeholder="1250" onChangeText={setPrice} />
+        <Button title="Add to Pricebook" icon="add-circle-outline" onPress={add} disabled={!service.trim()} />
       </Card>
 
       <Card>
-        <Text tone="title">Your services</Text>
+        <Text tone="title">Your pricebook</Text>
+        <Text tone="muted">These appear when creating quotes and invoices, so you do not type the same line items again.</Text>
         {state.serviceTypes.length ? state.serviceTypes.map((item) => (
           <Pressable key={item} style={styles.serviceRow} onPress={() => removeServiceType(item)}>
             <Text>{item}</Text>

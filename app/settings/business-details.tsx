@@ -51,6 +51,7 @@ export default function BusinessDetailsSetup() {
         <Field label="VAT number" value={state.profile.vatNumber ?? ""} onChangeText={(vatNumber) => updateBusinessProfile({ vatNumber })} />
         <HelpLink articleId="invoice_terms" label="What are invoice terms?" />
         <Field label="Banking/payment terms" value={state.profile.bankingDetails ?? ""} multiline onChangeText={(bankingDetails) => updateBusinessProfile({ bankingDetails })} />
+        <Field label="Payment link" value={state.profile.paymentLink ?? ""} autoCapitalize="none" onChangeText={(paymentLink) => updateBusinessProfile({ paymentLink })} />
       </Card>
 
       <Button title="Save setup" icon="checkmark-outline" variant="success" onPress={save} />

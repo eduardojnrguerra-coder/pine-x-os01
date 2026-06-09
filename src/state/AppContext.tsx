@@ -56,7 +56,7 @@ type AppContextValue = {
   updateBetaUser: (patch: Partial<BetaUser>) => void;
   saveBetaExitSurvey: (survey: Omit<BetaExitSurvey, "id" | "userId" | "businessId" | "createdAt">) => void;
   updatePublicBusinessProfile: (patch: Partial<PublicBusinessProfile>) => void;
-  savePublicRequest: (request: Omit<PublicRequest, "id" | "createdAt" | "status"> & { status?: PublicRequest["status"] }) => string;
+  savePublicRequest: (request: Omit<PublicRequest, "id" | "createdAt" | "status"> & { id?: string; createdAt?: string; status?: PublicRequest["status"] }) => string;
   saveReferral: (referral: Omit<Referral, "id" | "userId" | "businessId" | "createdAt" | "updatedAt">) => string;
   saveReviewRequest: (request: Omit<ReviewRequest, "id" | "userId" | "businessId" | "createdAt">) => string;
   saveShareEvent: (event: Omit<ShareEvent, "id" | "userId" | "businessId" | "createdAt">) => string;
@@ -394,13 +394,16 @@ export function AppProvider({ children }: PropsWithChildren) {
           })
         })),
       updateJob: (id, patch) =>
-        setState((current) => ({
-          ...current,
-          jobs: current.jobs.map((job) => {
-            const now = new Date().toISOString();
-            return job.id === id ? { ...job, ...patch, updatedAt: now, localUpdatedAt: now, syncStatus: current.auth.mode === "cloud" ? "pending" : job.syncStatus ?? "local_only" } : job;
-          })
-        })),
+        {
+          setState((current) => ({
+            ...current,
+            jobs: current.jobs.map((job) => {
+              const now = new Date().toISOString();
+              return job.id === id ? { ...job, ...patch, updatedAt: now, localUpdatedAt: now, syncStatus: current.auth.mode === "cloud" ? "pending" : job.syncStatus ?? "local_only" } : job;
+            })
+          }));
+          if (state.auth.mode === "cloud") queueSync({ table: "jobs", recordId: id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
+        },
       addDocument: (document) => {
         const id = `d-${Date.now()}`;
         const now = new Date().toISOString();
@@ -417,12 +420,15 @@ export function AppProvider({ children }: PropsWithChildren) {
         return id;
       },
       updateDocumentStatus: (id, status) =>
-        setState((current) => ({
-          ...current,
-          documents: (current.documents ?? []).map((document) =>
-            document.id === id ? { ...document, status, updatedAt: new Date().toISOString(), localUpdatedAt: new Date().toISOString(), syncStatus: current.auth.mode === "cloud" ? "pending" : document.syncStatus ?? "local_only" } : document
-          )
-        })),
+        {
+          setState((current) => ({
+            ...current,
+            documents: (current.documents ?? []).map((document) =>
+              document.id === id ? { ...document, status, updatedAt: new Date().toISOString(), localUpdatedAt: new Date().toISOString(), syncStatus: current.auth.mode === "cloud" ? "pending" : document.syncStatus ?? "local_only" } : document
+            )
+          }));
+          if (state.auth.mode === "cloud") queueSync({ table: "documents", recordId: id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
+        },
       convertQuoteToInvoice: (id) =>
         setState((current) => ({
           ...current,
@@ -554,21 +560,25 @@ export function AppProvider({ children }: PropsWithChildren) {
           }, ...(current.betaExitSurveys ?? [])]
         })),
       updatePublicBusinessProfile: (patch) =>
-        setState((current) => {
-          const now = new Date().toISOString();
-          return {
-            ...current,
-            publicBusinessProfile: {
-              ...mergePublicProfileWithBusinessProfile(current.publicBusinessProfile, current.profile, current.currentUser.id, current.businessId),
-              ...patch,
-              userId: current.currentUser.id,
-              businessId: current.businessId,
-              updatedAt: now
-            }
-          };
-        }),
+        {
+          setState((current) => {
+            const now = new Date().toISOString();
+            const profile = mergePublicProfileWithBusinessProfile(current.publicBusinessProfile, current.profile, current.currentUser.id, current.businessId);
+            return {
+              ...current,
+              publicBusinessProfile: {
+                ...profile,
+                ...patch,
+                userId: current.currentUser.id,
+                businessId: current.businessId,
+                updatedAt: now
+              }
+            };
+          });
+          if (state.auth.mode === "cloud" && state.publicBusinessProfile?.id) queueSync({ table: "public_business_profiles", recordId: state.publicBusinessProfile.id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
+        },
       savePublicRequest: (request) => {
-        const id = `public-request-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const id = request.id ?? `public-request-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         setState((current) => ({
           ...current,
           publicRequests: [{
@@ -576,10 +586,10 @@ export function AppProvider({ children }: PropsWithChildren) {
             id,
             businessId: current.businessId,
             status: request.status ?? "new",
-            createdAt: new Date().toISOString()
+            createdAt: request.createdAt ?? new Date().toISOString()
           }, ...(current.publicRequests ?? [])]
         }));
-        if (state.auth.mode === "cloud") queueSync({ table: "custom_automation_requests", recordId: id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
+        if (state.auth.mode === "cloud") queueSync({ table: "public_requests", recordId: id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
         return id;
       },
       saveReferral: (referral) => {

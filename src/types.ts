@@ -64,6 +64,7 @@ export type BusinessProfile = {
   vatRegistered?: boolean;
   vatNumber?: string;
   bankingDetails?: string;
+  paymentLink?: string;
   logoUri?: string;
   helpGoals: HelpGoal[];
 };
@@ -292,6 +293,9 @@ export type MoneyDocument = {
   customerId?: string;
   jobId?: string;
   jobTitle?: string;
+  paymentLink?: string;
+  quoteApprovalLink?: string;
+  publicDocumentLink?: string;
   lineItems: Array<LineItem & { discount: number }>;
   subtotal: number;
   vatAmount: number;

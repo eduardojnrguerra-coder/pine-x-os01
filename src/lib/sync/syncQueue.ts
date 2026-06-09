@@ -1,4 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { upsertScopedRecord, type SupabaseTable } from "@/src/lib/supabase/sync";
+import { AppState } from "@/src/types";
 import type { RecordSyncStatus } from "@/src/types/sync";
 
 const SYNC_QUEUE_KEY = "pine-x-pocket-os-sync-queue";
@@ -47,3 +49,45 @@ export async function clearSyncQueue() {
   await AsyncStorage.removeItem(SYNC_QUEUE_KEY);
 }
 
+function findRecordForQueueItem(state: AppState, item: SyncQueueItem) {
+  if (item.table === "customers") return state.customers.find((record) => record.id === item.recordId);
+  if (item.table === "jobs") return state.jobs.find((record) => record.id === item.recordId);
+  if (item.table === "documents") return state.documents.find((record) => record.id === item.recordId);
+  if (item.table === "custom_automation_requests") return state.automationRequests.find((record) => record.id === item.recordId);
+  if (item.table === "public_requests") return state.publicRequests.find((record) => record.id === item.recordId);
+  if (item.table === "public_business_profiles") return state.publicBusinessProfile?.id === item.recordId ? state.publicBusinessProfile : undefined;
+  return undefined;
+}
+
+export async function processSyncQueue(state: AppState) {
+  const queue = await readQueue();
+  const results: Array<{ id: string; ok: boolean; message: string }> = [];
+  const nextQueue: SyncQueueItem[] = [];
+
+  for (const item of queue) {
+    if (item.operation === "delete") {
+      nextQueue.push({ ...item, status: "failed", updatedAt: new Date().toISOString() });
+      results.push({ id: item.id, ok: false, message: "Delete sync is not implemented yet." });
+      continue;
+    }
+
+    const record = findRecordForQueueItem(state, item);
+    if (!record) {
+      nextQueue.push({ ...item, status: "failed", updatedAt: new Date().toISOString() });
+      results.push({ id: item.id, ok: false, message: "Local record not found." });
+      continue;
+    }
+
+    const result = await upsertScopedRecord(item.table as SupabaseTable, record).catch((error) => ({
+      ok: false,
+      message: error instanceof Error ? error.message : "Sync failed."
+    }));
+    if (!result.ok) {
+      nextQueue.push({ ...item, status: "failed", updatedAt: new Date().toISOString() });
+    }
+    results.push({ id: item.id, ok: Boolean(result.ok), message: result.message });
+  }
+
+  await AsyncStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(nextQueue));
+  return results;
+}

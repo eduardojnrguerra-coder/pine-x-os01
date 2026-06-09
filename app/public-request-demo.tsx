@@ -8,6 +8,7 @@ import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
 import { trackGrowthEvent } from "@/src/lib/analytics/growthEvents";
 import { mergePublicProfileWithBusinessProfile } from "@/src/lib/growth/publicBusinessProfile";
+import { syncPublicRequest } from "@/src/lib/supabase/sync";
 import { useApp } from "@/src/state/AppContext";
 import { colors, spacing } from "@/src/theme";
 
@@ -21,12 +22,13 @@ export default function PublicRequestDemo() {
   const [preferredDate, setPreferredDate] = useState("");
   const [message, setMessage] = useState("");
 
-  function submit() {
+  async function submit() {
     if (!customerName.trim() || !customerPhone.trim() || !serviceNeeded.trim()) {
       Alert.alert("Add request details", "Name, phone, and service needed are required.");
       return;
     }
-    savePublicRequest({
+    const request = {
+      id: `public-request-${Date.now()}`,
       businessId: state.businessId,
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
@@ -34,10 +36,14 @@ export default function PublicRequestDemo() {
       address: address.trim(),
       preferredDate: preferredDate.trim(),
       message: message.trim(),
-      photoPlaceholder: "Photo upload placeholder"
-    });
+      photoPlaceholder: "Photo upload placeholder",
+      status: "new" as const,
+      createdAt: new Date().toISOString()
+    };
+    savePublicRequest(request);
+    await syncPublicRequest(request).catch(() => undefined);
     trackGrowthEvent("public_request_submitted", { screen: "public_request_demo", entityType: "growth" }).catch(() => undefined);
-    Alert.alert("Request received", "This local demo request is saved in Pocket OS and can become a job or quote later.", [
+    Alert.alert("Request received", "This request is saved in Pocket OS and can become a job or quote later.", [
       { text: "OK", onPress: () => router.back() }
     ]);
   }

@@ -12,6 +12,7 @@ import { Text } from "@/src/components/Text";
 import { trackGrowthEvent } from "@/src/lib/analytics/growthEvents";
 import { canRemoveBranding } from "@/src/lib/billing/usageLimits";
 import { bookingRequestShareMessage, mergePublicProfileWithBusinessProfile, publicProfileShareMessage, publicProfileUrl, slugifyBusinessName } from "@/src/lib/growth/publicBusinessProfile";
+import { syncPublicBusinessProfile } from "@/src/lib/supabase/sync";
 import { useApp } from "@/src/state/AppContext";
 import { colors, spacing } from "@/src/theme";
 
@@ -71,8 +72,8 @@ export default function PublicBusinessProfileScreen() {
     setLogoUri(result.assets[0].uri);
   }
 
-  function saveProfile() {
-    updatePublicBusinessProfile({
+  async function saveProfile() {
+    const savedProfile = {
       businessName: businessName.trim() || "My Business",
       logoUri: logoUri || undefined,
       description: description.trim(),
@@ -86,9 +87,13 @@ export default function PublicBusinessProfileScreen() {
       slug: slugifyBusinessName(slug || businessName),
       isPublished,
       brandingEnabled: isPaidPlan ? brandingEnabled : true
+    };
+    updatePublicBusinessProfile({
+      ...savedProfile
     });
     trackGrowthEvent("business_card_created", { screen: "public_business_profile", plan: state.currentPlan }).catch(() => undefined);
-    Alert.alert("Profile saved", "Your public business profile is saved on this phone.");
+    const result = await syncPublicBusinessProfile({ ...profile, ...savedProfile, userId: state.currentUser.id, businessId: state.businessId });
+    Alert.alert("Profile saved", result.ok ? "Your public business profile is saved and ready for cloud publishing." : "Your public business profile is saved on this phone. Cloud publishing will sync when Supabase is configured.");
   }
 
   function shareNative(target: "business_card" | "booking_link" = "business_card") {
@@ -195,7 +200,7 @@ export default function PublicBusinessProfileScreen() {
         <Text tone="title">Share business card</Text>
         <Button title="Save Profile" icon="save-outline" onPress={saveProfile} />
         <Button title="Preview Profile" icon="eye-outline" variant="secondary" onPress={() => {
-          saveProfile();
+          saveProfile().catch(() => undefined);
           router.push("/settings/public-business-profile-preview" as never);
         }} />
         <Button title="Copy Link" icon="copy-outline" variant="secondary" onPress={copyLink} />
