@@ -21,7 +21,7 @@ export const billingPlans: BillingPlan[] = [
     monthlyPrice: "R0",
     bestFor: "Start simple",
     unlocks: ["5 customers", "5 active jobs", "3 quotes/invoices per month", "Basic reminders", "Basic Money Waiting", "Pine X Pocket OS branding"],
-    limitsCopy: ["5 customers", "5 active jobs", "3 documents/month", "Demo or limited AI"],
+    limitsCopy: ["5 customers", "5 active jobs", "3 documents/month", "5 AI messages/week"],
     limits: { customers: 5, jobs: 5, documents: 3, aiMessages: 5, imports: 1, automations: 2, teamMembers: 0 }
   },
   {
@@ -45,7 +45,7 @@ export const billingPlans: BillingPlan[] = [
     bestFor: "For businesses that want AI, automations, reviews and growth tools",
     badge: "AI + automation",
     unlocks: ["Everything in Starter", "AI assistant", "Advanced Money Waiting", "Quote follow-up suggestions", "Overdue invoice reminders", "Custom automation request flow", "Integration request flow", "Advanced exports", "Public business profile", "Review request flow", "Referral system"],
-    limitsCopy: ["300 AI messages/month", "Advanced automation suggestions", "Advanced exports"],
+    limitsCopy: ["300 AI messages/week", "Advanced automation suggestions", "Advanced exports"],
     limits: { customers: "unlimited", jobs: "unlimited", documents: "unlimited", aiMessages: 300, imports: 50, automations: "unlimited", teamMembers: 0 }
   },
   {
@@ -56,7 +56,7 @@ export const billingPlans: BillingPlan[] = [
     bestFor: "For small teams that need job assignment and shared workflows",
     badge: "Team ready",
     unlocks: ["Everything in Pro", "Up to 3 users", "Team/staff placeholders", "Assign jobs", "Team notifications placeholder", "Staff calendar placeholder"],
-    limitsCopy: ["Up to 3 users", "Team placeholders", "1,000 AI messages/month"],
+    limitsCopy: ["Up to 3 users", "Team placeholders", "1,000 AI messages/week"],
     limits: { customers: "unlimited", jobs: "unlimited", documents: "unlimited", aiMessages: 1000, imports: "unlimited", automations: "unlimited", teamMembers: 3 }
   },
   {

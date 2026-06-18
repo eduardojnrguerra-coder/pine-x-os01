@@ -7,6 +7,7 @@ import type { SetupTask } from "@/src/types/setup";
 
 const defaultSetupTasks: SetupTask[] = [
   { id: "business_details", status: "not_started" },
+  { id: "business_logo", status: "not_started" },
   { id: "services", status: "not_started" },
   { id: "clients", status: "not_started" },
   { id: "current_jobs", status: "not_started" },
@@ -72,6 +73,25 @@ export const initialState: AppState = {
     businessId: "local-demo-business"
   }),
   publicRequests: [],
+  customerPortalSettings: {
+    enabled: false,
+    publicBusinessSlug: "my-business"
+  },
+  customerPortalLinks: [],
+  quoteAcceptances: [],
+  paymentSettings: {
+    id: "payment-settings-local-demo-business",
+    userId: "local-demo-user",
+    businessId: "local-demo-business",
+    bankName: "",
+    accountName: "",
+    accountNumber: "",
+    branchCode: "",
+    paymentLink: "",
+    paymentReferenceInstructions: "Use your invoice number as payment reference.",
+    createdAt: new Date(0).toISOString(),
+    updatedAt: new Date(0).toISOString()
+  },
   referrals: [],
   reviewRequests: [],
   shareEvents: [],

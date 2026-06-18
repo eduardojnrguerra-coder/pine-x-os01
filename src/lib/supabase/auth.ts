@@ -19,7 +19,7 @@ export async function signUpWithEmailPassword(email: string, password: string): 
     return { ok: true, userId: mockUserId(email), email, mock: true, message: "Supabase env is not configured. A local cloud-account stub was created for testing." };
   }
   const { data, error } = await supabase.auth.signUp({ email, password });
-  if (error) return { ok: false, message: toSupabaseSafeError(error).message };
+  if (error) return { ok: false, message: toSupabaseSafeError(error, "signup").message };
   return { ok: true, userId: data.user?.id, email: data.user?.email ?? email, message: "Account created. Check email confirmation settings in Supabase if login is blocked." };
 }
 
@@ -28,7 +28,7 @@ export async function loginWithEmailPassword(email: string, password: string): P
     return { ok: true, userId: mockUserId(email), email, mock: true, message: "Supabase env is not configured. Logged in using a local cloud-account stub." };
   }
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) return { ok: false, message: toSupabaseSafeError(error).message };
+  if (error) return { ok: false, message: toSupabaseSafeError(error, "login").message };
   return { ok: true, userId: data.user?.id, email: data.user?.email ?? email, message: "Logged in." };
 }
 
@@ -41,7 +41,7 @@ export async function restoreAuthSession(): Promise<AuthResult> {
     return { ok: false, message: "Supabase is not configured." };
   }
   const { data, error } = await supabase.auth.getSession();
-  if (error) return { ok: false, message: toSupabaseSafeError(error).message };
+  if (error) return { ok: false, message: toSupabaseSafeError(error, "auth").message };
   const user = data.session?.user;
   if (!user) return { ok: false, message: "No saved session." };
   return { ok: true, userId: user.id, email: user.email, sessionRestored: true, message: "Session restored." };
@@ -52,6 +52,5 @@ export async function sendPasswordReset(email: string) {
     return { ok: true, message: "Password reset placeholder. Configure Supabase env to send real reset emails." };
   }
   const { error } = await supabase.auth.resetPasswordForEmail(email);
-  return error ? { ok: false, message: toSupabaseSafeError(error).message } : { ok: true, message: "Password reset email requested." };
+  return error ? { ok: false, message: toSupabaseSafeError(error, "auth").message } : { ok: true, message: "Password reset email requested." };
 }
-

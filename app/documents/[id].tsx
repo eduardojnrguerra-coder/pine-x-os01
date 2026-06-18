@@ -1,9 +1,10 @@
 import { Alert, Linking, Share, StyleSheet, View } from "react-native";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Badge } from "@/src/components/Badge";
 import { Button } from "@/src/components/Button";
+import { BusinessLogo } from "@/src/components/business/BusinessLogo";
 import { Card } from "@/src/components/Card";
 import { HelpIcon } from "@/src/components/help/HelpIcon";
 import { PineXAutomationPrompt } from "@/src/components/PineXAutomationPrompt";
@@ -12,6 +13,8 @@ import { Text } from "@/src/components/Text";
 import { UpgradeModal } from "@/src/components/UpgradeModal";
 import { trackEvent } from "@/src/lib/analytics/analytics";
 import { trackGrowthEvent } from "@/src/lib/analytics/growthEvents";
+import { copyTextToClipboard } from "@/src/lib/clipboard";
+import { buildDocumentShareMessage, createPortalToken, customerPortalUrl } from "@/src/lib/customerPortal";
 import { isFeatureUnlocked } from "@/src/services/entitlements";
 import { buildDocumentHtml } from "@/src/services/documents";
 import { useApp } from "@/src/state/AppContext";
@@ -21,7 +24,7 @@ import { useState } from "react";
 
 export default function DocumentPreview() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { state, updateDocumentStatus, convertQuoteToInvoice, setCurrentPlan, saveShareEvent } = useApp();
+  const { state, updateDocumentStatus, convertQuoteToInvoice, setCurrentPlan, saveShareEvent, saveCustomerPortalLink } = useApp();
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const document = (state.documents ?? []).find((item) => item.id === id);
 
@@ -99,6 +102,32 @@ export default function DocumentPreview() {
     Share.share({ message }).catch(() => undefined);
   }
 
+  function getOrCreateDocumentPortalLink() {
+    const isQuote = activeDocument.type === "Quote";
+    const existing = state.customerPortalLinks.find((link) =>
+      link.status === "active" && (isQuote ? link.quoteId === activeDocument.id : link.invoiceId === activeDocument.id)
+    );
+    if (existing) return existing;
+    return saveCustomerPortalLink({
+      customerId: activeDocument.customerId ?? "customer-unknown",
+      jobId: activeDocument.jobId,
+      quoteId: isQuote ? activeDocument.id : undefined,
+      invoiceId: isQuote ? undefined : activeDocument.id,
+      type: isQuote ? "quote" : "invoice",
+      token: createPortalToken(isQuote ? "quote" : "invoice")
+    });
+  }
+
+  function shareCustomerDocumentLink() {
+    const link = getOrCreateDocumentPortalLink();
+    Share.share({ message: buildDocumentShareMessage({ document: activeDocument, token: link.token }) }).catch(() => undefined);
+  }
+
+  function copyCustomerDocumentLink() {
+    const link = getOrCreateDocumentPortalLink();
+    copyTextToClipboard(`${activeDocument.type} link`, customerPortalUrl(link.token));
+  }
+
   return (
     <Screen>
       <View style={styles.header}>
@@ -111,6 +140,7 @@ export default function DocumentPreview() {
       </View>
 
       <Card style={styles.preview}>
+        <BusinessLogo logo={state.profile.businessLogo} businessName={document.businessName} variant="document" size={60} background="white" showFallback={false} />
         <Text tone="label">{document.businessName}</Text>
         <Text tone="headline">{document.type}</Text>
         {document.jobTitle ? <Text tone="title">{document.jobTitle}</Text> : null}
@@ -151,6 +181,9 @@ export default function DocumentPreview() {
           <HelpIcon articleId={document.type === "Quote" ? "invoice_terms" : "money_waiting"} />
         </View>
         <Text tone="muted">Keep this moving: send it, follow it up, collect the money.</Text>
+        <Button title="Preview Customer View" icon="eye-outline" onPress={() => router.push(`/portal/document/${document.id}` as never)} />
+        <Button title={`Share ${document.type} Link`} icon="share-outline" variant="secondary" onPress={shareCustomerDocumentLink} />
+        <Button title={`Copy ${document.type} Link`} icon="copy-outline" variant="secondary" onPress={copyCustomerDocumentLink} />
         {document.type === "Quote" ? (
           <>
             <Button title="Mark quote as sent" icon="send-outline" variant="secondary" onPress={() => updateDocumentStatus(document.id, "sent")} />

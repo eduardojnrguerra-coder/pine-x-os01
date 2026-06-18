@@ -1,18 +1,20 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { StyleSheet, View } from "react-native";
+import { Alert, Linking, Share, StyleSheet, View } from "react-native";
 import { Badge } from "@/src/components/Badge";
 import { Button } from "@/src/components/Button";
 import { Card } from "@/src/components/Card";
 import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
 import { getBusinessPack } from "@/src/businessPacks";
+import { buildReviewMessage, createPortalToken, customerPortalUrl } from "@/src/lib/customerPortal";
+import { copyTextToClipboard } from "@/src/lib/clipboard";
 import { useApp } from "@/src/state/AppContext";
 import { spacing } from "@/src/theme";
 import { formatDate, formatMoney } from "@/src/utils/format";
 
 export default function CustomerDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { state } = useApp();
+  const { state, saveCustomerPortalLink, saveReviewRequest } = useApp();
   const customer = state.customers.find((item) => item.id === id);
   const jobs = state.jobs.filter((job) => job.customerId === id);
   const quotes = state.quotes.filter((quote) => quote.customerId === id);
@@ -28,6 +30,35 @@ export default function CustomerDetail() {
       </Screen>
     );
   }
+  const activeCustomer = customer;
+
+  function getOrCreateCustomerPortalLink() {
+    const existing = state.customerPortalLinks.find((link) => link.customerId === activeCustomer.id && link.type === "customer" && link.status === "active");
+    if (existing) return existing;
+    return saveCustomerPortalLink({ customerId: activeCustomer.id, type: "customer", token: createPortalToken("customer") });
+  }
+
+  function shareCustomerPortal() {
+    const link = getOrCreateCustomerPortalLink();
+    Share.share({
+      message: `Hi ${activeCustomer.name}, here is your customer portal from ${state.profile.businessName || state.publicBusinessProfile.businessName}:\n\n${customerPortalUrl(link.token)}`
+    }).catch(() => undefined);
+  }
+
+  function copyCustomerPortal() {
+    const link = getOrCreateCustomerPortalLink();
+    copyTextToClipboard("Customer portal link", customerPortalUrl(link.token));
+  }
+
+  function sendReviewRequest() {
+    if (!state.publicBusinessProfile.reviewLink) {
+      Alert.alert("Add review link first", "Add your Google review link first so Pocket OS can help you ask happy customers for reviews.");
+      return;
+    }
+    const message = buildReviewMessage({ customerName: activeCustomer.name, businessName: state.profile.businessName || state.publicBusinessProfile.businessName, reviewLink: state.publicBusinessProfile.reviewLink });
+    saveReviewRequest({ customerId: activeCustomer.id, channel: "whatsapp", message, status: "sent", sentAt: new Date().toISOString() });
+    Linking.openURL(`https://wa.me/${(activeCustomer.whatsapp || activeCustomer.phone).replace(/[^\d]/g, "")}?text=${encodeURIComponent(message)}`).catch(() => Share.share({ message }));
+  }
 
   return (
     <Screen>
@@ -39,6 +70,15 @@ export default function CustomerDetail() {
         <Text>{customer.email}</Text>
         <Text tone="muted">{customer.address}</Text>
         <Text>{customer.notes}</Text>
+      </Card>
+
+      <Card>
+        <Text tone="title">Customer Portal</Text>
+        <Text tone="muted">Share a simple customer-facing page with this customer's active jobs, quotes, invoices, contact options, and review request.</Text>
+        <Button title="Preview Customer Portal" icon="eye-outline" onPress={() => router.push(`/portal/customer/${customer.id}` as never)} />
+        <Button title="Share Customer Portal" icon="share-outline" variant="secondary" onPress={shareCustomerPortal} />
+        <Button title="Copy Customer Portal" icon="copy-outline" variant="secondary" onPress={copyCustomerPortal} />
+        <Button title="Send review request" icon="star-outline" variant="secondary" onPress={sendReviewRequest} />
       </Card>
 
       <Card>

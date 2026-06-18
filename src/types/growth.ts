@@ -36,6 +36,7 @@ export type PublicRequestStatus = "new" | "reviewing" | "converted_to_job" | "co
 
 export type PublicRequest = {
   id: string;
+  userId?: string;
   businessId?: string;
   customerName: string;
   customerPhone: string;
@@ -46,6 +47,7 @@ export type PublicRequest = {
   photoPlaceholder?: string;
   status: PublicRequestStatus;
   createdAt: string;
+  updatedAt?: string;
 };
 
 export type ReferralStatus = "clicked" | "signed_up" | "trial_started" | "paid" | "rewarded";

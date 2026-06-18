@@ -68,7 +68,7 @@ export const plans: Plan[] = [
     bestFor: "The first 100 businesses helping shape Pocket OS",
     badge: "Founding Member",
     limits: ["Pro features", "Early access", "Priority feedback", "Setup/import help"],
-    features: ["Founding Member badge", "300 AI messages/month", "AI assistant", "Smart automations", "Import assistant"],
+    features: ["Founding Member badge", "300 AI messages/week", "AI assistant", "Smart automations", "Import assistant"],
     outcome: "Get Pro features at the founding price while subscribed.",
     upgradeCta: "Request Founding Access"
   }

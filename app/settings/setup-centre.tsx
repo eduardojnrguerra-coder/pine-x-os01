@@ -17,6 +17,7 @@ const setupCards: Array<{
   route: string;
 }> = [
   { id: "business_details", title: "Business Details", copy: "Add your business name, service area, and contact details.", route: "/settings/business-details" },
+  { id: "business_logo", title: "Business Logo", copy: "Upload your logo once so quotes, invoices, and customer links look professional.", route: "/settings/business-details" },
   { id: "services", title: "Services You Offer", copy: "Add common job types so new jobs are faster.", route: "/settings/services-setup" },
   { id: "clients", title: "Import Clients", copy: "Upload Excel, CSV, or paste a list of clients.", route: "/settings/import-data" },
   { id: "current_jobs", title: "Import Current Jobs", copy: "Bring in open jobs from Excel or documents.", route: "/settings/import-data" },
@@ -40,6 +41,7 @@ const moneyTasks: Array<{
   route: string;
 }> = [
   { id: "services", title: "Add your services", why: "Helps create jobs and quotes faster.", time: "2 minutes", route: "/settings/services-setup" },
+  { id: "business_logo", title: "Add your business logo", why: "Helps quotes, invoices, and public links look professional.", time: "1 minute", route: "/settings/business-details" },
   { id: "clients", title: "Import clients", why: "Helps you find customers to follow up.", time: "2 minutes", route: "/settings/import-data" },
   { id: "current_jobs", title: "Add current jobs", why: "Helps you see what still needs to be done.", time: "3 minutes", route: "/settings/import-data" },
   { id: "invoice_setup", title: "Set invoice terms", why: "Helps you get paid faster.", time: "2 minutes", route: "/settings/business-details" },

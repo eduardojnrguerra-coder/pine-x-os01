@@ -56,11 +56,11 @@ export function canUseAI(state: AppState, taskType = "assistant") {
   const limit = baseLimit === "unlimited" ? 1000 : baseLimit + usage.extraAiMessages;
   if (state.subscription?.simulatedLimitReached) {
     trackSafeEvent("usage_limit_reached", { screen: "ai_limit", plan: state.currentPlan, entityType: "assistant" }).catch(() => undefined);
-    return { allowed: false, reason: "You've used your AI messages for this month. Upgrade to Pro or add an AI pack." };
+    return { allowed: false, reason: "You've used your AI messages for this week. Upgrade to Pro or add an AI pack." };
   }
   if (usage.aiMessagesUsed >= limit) {
     trackSafeEvent("usage_limit_reached", { screen: "ai_limit", plan: state.currentPlan, entityType: "assistant" }).catch(() => undefined);
-    return { allowed: false, reason: "You've used your AI messages for this month. Upgrade to Pro or add an AI pack." };
+    return { allowed: false, reason: "You've used your AI messages for this week. Upgrade to Pro or add an AI pack." };
   }
   if ((taskType === "ai_job_creation" || taskType === "business_actions") && !hasEntitlement(state, "canUseAI")) {
     trackSafeEvent("usage_limit_reached", { screen: "ai_feature_gate", plan: state.currentPlan, entityType: "assistant" }).catch(() => undefined);

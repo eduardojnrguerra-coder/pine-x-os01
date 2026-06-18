@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Alert, Share, StyleSheet, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { Badge } from "@/src/components/Badge";
 import { Button } from "@/src/components/Button";
@@ -7,8 +8,9 @@ import { Card } from "@/src/components/Card";
 import { HelpIcon } from "@/src/components/help/HelpIcon";
 import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
+import { analyseLogoWithVision } from "@/src/lib/ai/visionProvider";
 import { aiConfig } from "@/src/lib/ai/providers";
-import { checkGatewayConnection, getAIProviderStatus, testGatewayGenerate, testOllamaThroughGateway } from "@/src/lib/ai/ollamaHealth";
+import { checkGatewayConnection, getAIProviderStatus, testDirectOllamaRoutedModel, testGatewayGenerate, testOllamaThroughGateway } from "@/src/lib/ai/ollamaHealth";
 import { getAIStatus, setRuntimeAIProviderOverride } from "@/src/lib/ai/status";
 import { useApp } from "@/src/state/AppContext";
 import { colors, spacing } from "@/src/theme";
@@ -45,7 +47,13 @@ export default function AIStatusScreen() {
       configuredProvider: aiConfig.provider,
       activeProvider: currentStatus.provider,
       gatewayUrl: currentStatus.gatewayUrl ?? aiConfig.gatewayUrl,
-      ollamaModel: currentStatus.model ?? aiConfig.ollamaModel,
+      models: {
+        fast: aiConfig.fastModel,
+        smart: aiConfig.smartModel,
+        vision: aiConfig.visionModel
+      },
+      lastSelectedModel: currentStatus.selectedModel ?? currentStatus.model ?? "none",
+      lastTaskCategory: currentStatus.selectedTaskCategory ?? "none",
       gatewayReachable: Boolean(currentStatus.gatewayReachable),
       ollamaReachable: Boolean(currentStatus.ollamaReachable),
       generateWorks: Boolean(currentStatus.generateWorks),
@@ -100,6 +108,86 @@ export default function AIStatusScreen() {
     });
   }
 
+  async function testFastModel() {
+    await run("fast", () => testDirectOllamaRoutedModel({
+      category: "fast_text",
+      prompt: "Return JSON only: {\"status\":\"connected\",\"modelType\":\"fast\"}",
+      responseFormat: "json"
+    }));
+  }
+
+  async function testSmartModel() {
+    await run("smart", () => testDirectOllamaRoutedModel({
+      category: "complex_reasoning",
+      prompt: "Give one short business recommendation for a solo service business. One sentence only.",
+      responseFormat: "text"
+    }));
+  }
+
+  async function testModelRouting() {
+    await run("routing", () => testDirectOllamaRoutedModel({
+      category: "structured_extraction",
+      prompt: "Return malformed text first would be bad. Instead return JSON only with customerName, title, dateTime and confidence for: Ronald needs geyser replacement tomorrow 9am.",
+      responseFormat: "json"
+    }));
+  }
+
+  async function testVisionModel() {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert("Photos not allowed", "Choose a harmless logo later if you want to test the vision model.");
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: false,
+      quality: 0.8
+    });
+    if (result.canceled || !result.assets.length) return;
+    setBusy("vision");
+    setTestResult("");
+    try {
+      const advice = await analyseLogoWithVision({ imageUri: result.assets[0].uri, userConfirmed: true });
+      setStatus(getAIProviderStatus());
+      setTestResult(`Vision response: ${advice.summary}`);
+      setLastResult({
+        provider: "direct-ollama-dev",
+        baseUrl: aiConfig.ollamaBaseUrl,
+        model: advice.model,
+        selectedModel: advice.model,
+        taskCategory: "vision_analysis",
+        reachable: true,
+        ollamaReachable: true,
+        modelAvailable: true,
+        generateWorks: true,
+        responseTimeMs: advice.durationMs,
+        response: advice.summary,
+        modeLabel: "Direct Ollama dev mode",
+        fallbackUsed: false
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Vision test failed.";
+      setTestResult(message);
+      setLastResult({
+        provider: "direct-ollama-dev",
+        baseUrl: aiConfig.ollamaBaseUrl,
+        model: aiConfig.visionModel,
+        selectedModel: aiConfig.visionModel,
+        taskCategory: "vision_analysis",
+        reachable: false,
+        ollamaReachable: false,
+        modelAvailable: false,
+        generateWorks: false,
+        responseTimeMs: 0,
+        error: message,
+        modeLabel: "AI unavailable",
+        fallbackUsed: true
+      });
+    } finally {
+      setBusy("");
+    }
+  }
+
   function switchToDemoMode() {
     setRuntimeAIProviderOverride("mock");
     setStatus(getAIProviderStatus());
@@ -134,9 +222,15 @@ export default function AIStatusScreen() {
         </View>
         <InfoRow label="Provider mode" value={aiConfig.provider} />
         <InfoRow label="Gateway URL" value={aiConfig.gatewayUrl} />
-        <InfoRow label="Ollama model" value={aiConfig.ollamaModel} />
+        <InfoRow label="Fast model" value={aiConfig.fastModel} />
+        <InfoRow label="Smart model" value={aiConfig.smartModel} />
+        <InfoRow label="Vision model" value={aiConfig.visionModel} />
+        <InfoRow label="Last selected model" value={status.selectedModel ?? status.model ?? "Not tested"} />
         <InfoRow label="Gateway status" value={status.gatewayReachable ? "Connected" : "Not tested / unavailable"} />
         <InfoRow label="Ollama status" value={status.ollamaReachable ? "Reachable through gateway" : status.ollamaReachable === false ? "Unavailable" : "Not tested"} />
+        <InfoRow label="Fast model status" value={status.fastModelAvailable ? "Available" : "Not tested / missing"} />
+        <InfoRow label="Smart model status" value={status.smartModelAvailable ? "Available" : "Not tested / missing"} />
+        <InfoRow label="Vision model status" value={status.visionModelAvailable ? "Available" : "Not tested / missing"} />
         <InfoRow label="Last test result" value={(lastResult?.error ?? testResult) || "Not tested"} />
         <InfoRow label="Response time" value={status.responseTimeMs ? `${status.responseTimeMs}ms` : "Not tested"} />
         <InfoRow label="Fallback mode" value={status.fallbackUsed ? "On" : "Off"} />
@@ -154,6 +248,10 @@ export default function AIStatusScreen() {
         <Button title="Test Gateway" icon="wifi-outline" loading={busy === "gateway"} onPress={() => run("gateway", checkGatewayConnection)} />
         <Button title="Test Ollama Through Gateway" icon="pulse-outline" variant="secondary" loading={busy === "ollama"} onPress={() => run("ollama", testOllamaThroughGateway)} />
         <Button title="Test Generate" icon="chatbubble-ellipses-outline" variant="secondary" loading={busy === "generate"} onPress={() => run("generate", () => testGatewayGenerate())} />
+        <Button title="Test Fast Model" icon="flash-outline" variant="secondary" loading={busy === "fast"} onPress={testFastModel} />
+        <Button title="Test Smart Model" icon="bulb-outline" variant="secondary" loading={busy === "smart"} onPress={testSmartModel} />
+        <Button title="Test Vision Model" icon="image-outline" variant="secondary" loading={busy === "vision"} onPress={testVisionModel} />
+        <Button title="Test Model Routing" icon="git-branch-outline" variant="secondary" loading={busy === "routing"} onPress={testModelRouting} />
         <Button title="Switch to Demo Mode" icon="shield-checkmark-outline" variant="secondary" onPress={switchToDemoMode} />
         <Button title="Copy Debug Info" icon="copy-outline" variant="secondary" onPress={copyDebugInfo} />
       </Card>

@@ -42,6 +42,7 @@ export default function Settings() {
         <Text tone="label">Account</Text>
         <Text tone="title">Cloud Account & Sync</Text>
         <Text tone="muted">{state.auth.mode === "cloud" ? `Logged in as ${state.auth.email || state.auth.userId}` : "Demo mode. Data is saved on this phone only unless you log in and choose to move it."}</Text>
+        <Text tone="muted">Sync: {state.sync.status === "synced" ? "Synced" : state.sync.status}. Last sync: {state.sync.lastSyncAt ?? "Not synced yet"}.</Text>
         <Button title="Cloud Account & Sync" icon="cloud-outline" onPress={() => router.push("/settings/cloud-account" as never)} />
       </Card>
 
@@ -80,6 +81,7 @@ export default function Settings() {
         <Text tone="title">Business card link</Text>
         <Text tone="muted">Create a simple public profile customers can use to contact you, request a quote, or leave a review.</Text>
         <Button title="Public Business Profile" icon="id-card-outline" onPress={() => router.push("/settings/public-business-profile" as never)} />
+        <Button title="Customer Portal" icon="globe-outline" variant="secondary" onPress={() => router.push("/settings/customer-portal" as never)} />
         <Button title="Invite & Earn" icon="gift-outline" variant="secondary" onPress={() => router.push("/settings/invite-earn" as never)} />
         <Button title="Review Requests" icon="star-outline" variant="secondary" onPress={() => router.push("/review-request" as never)} />
         <Button title="Testimonial Card" icon="image-outline" variant="secondary" onPress={() => router.push("/testimonial-card" as never)} />

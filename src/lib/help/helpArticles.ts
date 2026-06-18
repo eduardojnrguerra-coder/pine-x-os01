@@ -2,6 +2,24 @@ import { HelpArticle } from "@/src/types/help";
 
 export const helpArticles: HelpArticle[] = [
   {
+    id: "business_logo",
+    title: "What logo should I upload?",
+    shortDescription: "Use the clearest version of your business logo so Pocket OS can make it look good in the app, quotes, invoices, and public profile.",
+    whyItMatters: "A clean logo helps customers recognise your business and makes your quotes, invoices, booking links, and profile look more professional.",
+    steps: [
+      "Choose a JPEG, PNG, or WebP logo if you have one.",
+      "Use a square or wide version that is not blurry.",
+      "If your logo has a transparent background, PNG usually works best.",
+      "Preview it in Pocket OS before saving.",
+      "If it looks too small or cropped, use the fit, background, and padding controls.",
+      "You can replace or remove the logo later in Business Details."
+    ],
+    example: "A clear logo can appear on your Home screen, customer portal, public business profile, quotes, and invoices.",
+    tip: "If you only have a WhatsApp image or screenshot, you can still upload it, but a proper logo file will usually look sharper.",
+    relatedFields: ["Business logo", "Public Business Profile", "Quotes", "Invoices"],
+    lastUpdated: "2026-06-17"
+  },
+  {
     id: "google_review_link",
     title: "How to get your Google review link",
     shortDescription: "Your Google review link lets customers quickly leave a review for your business.",
@@ -241,6 +259,7 @@ export function getHelpArticle(id: string) {
 
 export function findHelpArticleForQuestion(question: string) {
   const text = question.toLowerCase();
+  if (text.includes("logo") || text.includes("business image") || text.includes("brand image")) return getHelpArticle("business_logo");
   if (text.includes("google") || text.includes("review link")) return getHelpArticle("google_review_link");
   if (text.includes("money waiting")) return getHelpArticle("money_waiting");
   if (text.includes("csv") || text.includes("import") || text.includes("spreadsheet")) return getHelpArticle("csv_import");

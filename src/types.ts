@@ -11,6 +11,8 @@ import type { BetaExitSurvey, BetaFeedback, BetaInterviewNote, BetaUser } from "
 import type { AutomationRequest } from "@/src/types/automationRequests";
 import type { IntegrationConnection, IntegrationRequest, SyncLog, WebhookEndpoint, WebhookEvent } from "@/src/types/integrations";
 import type { AppSyncState, CloudAuthState, RecordSyncStatus } from "@/src/types/sync";
+import type { CustomerPortalLink, CustomerPortalSettings, PaymentSettings, QuoteAcceptance } from "@/src/types/customerPortal";
+import type { BusinessLogo } from "@/src/types/businessLogo";
 
 export type BusinessType =
   | "Mechanic"
@@ -66,6 +68,7 @@ export type BusinessProfile = {
   bankingDetails?: string;
   paymentLink?: string;
   logoUri?: string;
+  businessLogo?: BusinessLogo;
   helpGoals: HelpGoal[];
 };
 
@@ -283,6 +286,7 @@ export type MoneyDocument = {
   businessAddress: string;
   businessPhone: string;
   businessEmail: string;
+  businessLogoUri?: string;
   vatRegistered: boolean;
   vatNumber?: string;
   pricingMode: PricingMode;
@@ -326,6 +330,10 @@ export type AppState = {
   referralInfo?: ReferralInfo;
   publicBusinessProfile: PublicBusinessProfile;
   publicRequests: PublicRequest[];
+  customerPortalSettings: CustomerPortalSettings;
+  customerPortalLinks: CustomerPortalLink[];
+  quoteAcceptances: QuoteAcceptance[];
+  paymentSettings: PaymentSettings;
   referrals: Referral[];
   reviewRequests: ReviewRequest[];
   shareEvents: ShareEvent[];
@@ -336,6 +344,7 @@ export type AppState = {
   currentUser: AppUser;
   businessId?: string;
   profile: BusinessProfile;
+  pendingBusinessLogo?: BusinessLogo;
   assistantStyle: AssistantStyle;
   notifications: NotificationPreferences;
   customers: Customer[];

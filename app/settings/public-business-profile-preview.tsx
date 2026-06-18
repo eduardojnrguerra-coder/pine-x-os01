@@ -1,7 +1,8 @@
-import { Image, Linking, Share, StyleSheet, View } from "react-native";
+import { Linking, Share, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { Badge } from "@/src/components/Badge";
 import { Button } from "@/src/components/Button";
+import { BusinessLogo } from "@/src/components/business/BusinessLogo";
 import { Card } from "@/src/components/Card";
 import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
@@ -32,13 +33,7 @@ export default function PublicBusinessProfilePreviewScreen() {
 
       <Card style={styles.profileCard}>
         <View style={styles.header}>
-          {profile.logoUri ? (
-            <Image source={{ uri: profile.logoUri }} style={styles.logo} />
-          ) : (
-            <View style={styles.logoFallback}>
-              <Text style={styles.logoLetter}>{profile.businessName.slice(0, 1).toUpperCase() || "B"}</Text>
-            </View>
-          )}
+          <BusinessLogo logo={state.profile.businessLogo} businessName={profile.businessName} variant="square" size={72} background="light" />
           <View style={styles.grow}>
             <Text tone="headline">{profile.businessName}</Text>
             <Text tone="muted">{profile.areaServed || "Local service area"}</Text>
@@ -112,25 +107,6 @@ const styles = StyleSheet.create({
   },
   grow: {
     flex: 1
-  },
-  logo: {
-    width: 72,
-    height: 72,
-    borderRadius: 8,
-    backgroundColor: colors.soft
-  },
-  logoFallback: {
-    width: 72,
-    height: 72,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.forest
-  },
-  logoLetter: {
-    color: colors.surface,
-    fontSize: 28,
-    fontWeight: "900"
   },
   serviceWrap: {
     flexDirection: "row",

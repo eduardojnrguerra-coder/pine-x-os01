@@ -46,6 +46,7 @@ export function checkAppScopedRecords(state: AppState): ScopedRecordCheck[] {
     ...checkRows("syncLogs", state.syncLogs as unknown as Array<Record<string, unknown>>, false),
     ...checkRows("webhookEndpoints", state.webhookEndpoints as unknown as Array<Record<string, unknown>>),
     ...checkRows("webhookEvents", state.webhookEvents as unknown as Array<Record<string, unknown>>, false),
+    ...checkRows("businessLogo", state.profile.businessLogo ? [state.profile.businessLogo as unknown as Record<string, unknown>] : []),
     ...checkRows("subscription", state.subscription ? [state.subscription as unknown as Record<string, unknown>] : []),
     ...checkRows("monthlyUsage", state.monthlyUsage ? [state.monthlyUsage as unknown as Record<string, unknown>] : [], false)
   ];

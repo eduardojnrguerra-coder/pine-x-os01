@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { Alert, Image, Linking, Share, StyleSheet, Switch, View } from "react-native";
-import * as ImagePicker from "expo-image-picker";
+import { Alert, Linking, Share, StyleSheet, Switch, View } from "react-native";
 import { router } from "expo-router";
 import { Button } from "@/src/components/Button";
+import { BusinessLogo } from "@/src/components/business/BusinessLogo";
 import { Card } from "@/src/components/Card";
 import { Field } from "@/src/components/Field";
 import { HelpIcon } from "@/src/components/help/HelpIcon";
@@ -24,7 +24,6 @@ export default function PublicBusinessProfileScreen() {
     [state.businessId, state.currentUser.id, state.profile, state.publicBusinessProfile]
   );
   const [businessName, setBusinessName] = useState(profile.businessName);
-  const [logoUri, setLogoUri] = useState(profile.logoUri ?? "");
   const [description, setDescription] = useState(profile.description);
   const [servicesText, setServicesText] = useState(profile.services.join(", "));
   const [areaServed, setAreaServed] = useState(profile.areaServed);
@@ -42,7 +41,7 @@ export default function PublicBusinessProfileScreen() {
   const shareProfile = {
     ...profile,
     businessName,
-    logoUri,
+    logoUri: profile.logoUri,
     description,
     services,
     areaServed,
@@ -56,26 +55,10 @@ export default function PublicBusinessProfileScreen() {
     brandingEnabled: isPaidPlan ? brandingEnabled : true
   };
 
-  async function chooseLogo() {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert("Gallery not allowed", "You can still publish your business profile without a logo.");
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8
-    });
-    if (result.canceled || !result.assets.length) return;
-    setLogoUri(result.assets[0].uri);
-  }
-
   async function saveProfile() {
     const savedProfile = {
       businessName: businessName.trim() || "My Business",
-      logoUri: logoUri || undefined,
+      logoUri: profile.logoUri,
       description: description.trim(),
       services,
       areaServed: areaServed.trim(),
@@ -158,8 +141,14 @@ export default function PublicBusinessProfileScreen() {
           <Text tone="title">Business card details</Text>
           <HelpIcon articleId="public_business_profile" />
         </View>
-        <Button title={logoUri ? "Change Logo" : "Add Logo"} icon="image-outline" variant="secondary" onPress={chooseLogo} />
-        {logoUri ? <Image source={{ uri: logoUri }} style={styles.logoPreview} /> : null}
+        <View style={styles.logoRow}>
+          <BusinessLogo logo={state.profile.businessLogo} businessName={businessName} variant="square" size={86} background="light" />
+          <View style={styles.grow}>
+            <Text>{state.profile.businessLogo ? "Logo ready" : "No logo added yet"}</Text>
+            <Text tone="muted">Use Business Profile to add, preview, adjust or replace your logo.</Text>
+          </View>
+        </View>
+        <Button title={state.profile.businessLogo ? "Change Logo" : "Add Logo"} icon="image-outline" variant="secondary" onPress={() => router.push("/settings/business-details" as never)} />
         <Field label="Business name" value={businessName} onChangeText={(value) => {
           setBusinessName(value);
           if (!slug || slug === slugifyBusinessName(businessName)) setSlug(slugifyBusinessName(value));
@@ -240,11 +229,10 @@ const styles = StyleSheet.create({
   grow: {
     flex: 1
   },
-  logoPreview: {
-    width: 96,
-    height: 96,
-    borderRadius: 8,
-    backgroundColor: colors.soft
+  logoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md
   },
   textArea: {
     minHeight: 104,

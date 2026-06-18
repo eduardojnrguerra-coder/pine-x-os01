@@ -54,6 +54,7 @@ export function createMoneyDocument(input: {
     businessAddress: input.profile.businessAddress || input.profile.serviceArea || "Business address",
     businessPhone: input.profile.phone,
     businessEmail: input.profile.email,
+    businessLogoUri: input.profile.businessLogo?.documentUri || input.profile.businessLogo?.headerUri || input.profile.logoUri,
     vatRegistered: input.vatRegistered,
     vatNumber: input.vatRegistered ? input.vatNumber : undefined,
     pricingMode: input.pricingMode,
@@ -111,6 +112,7 @@ export function buildDocumentHtml(document: MoneyDocument) {
           body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #111827; padding: 32px; }
           .shell { border: 1px solid #e5e7eb; border-radius: 24px; padding: 32px; }
           .top { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
+          .logo { max-width: 220px; max-height: 80px; object-fit: contain; margin-bottom: 16px; }
           h1 { font-size: 34px; margin: 0 0 8px; letter-spacing: -0.04em; }
           h2 { font-size: 18px; margin: 28px 0 8px; }
           p { margin: 4px 0; line-height: 1.5; }
@@ -130,6 +132,7 @@ export function buildDocumentHtml(document: MoneyDocument) {
         <main class="shell">
           <section class="top">
             <div>
+              ${document.businessLogoUri ? `<img class="logo" src="${escapeHtml(document.businessLogoUri)}" alt="${escapeHtml(document.businessName)} logo" />` : ""}
               <div class="badge">${escapeHtml(document.status)}</div>
               <h1>${escapeHtml(title)} #${escapeHtml(document.number)}</h1>
               <p><strong>${escapeHtml(document.businessName)}</strong></p>

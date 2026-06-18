@@ -15,6 +15,7 @@ import { getUsage } from "@/src/lib/billing/usageTracker";
 import { getSmartActionCards } from "@/src/lib/automations";
 import { automationSuggestionCopy, looksLikeCustomAutomationRequest, requestTitleFromMessage } from "@/src/lib/customAutomationRequests";
 import { findHelpArticleForQuestion, helpArticleToPlainText } from "@/src/lib/help/helpArticles";
+import { dedupeMessagesById } from "@/src/lib/ai/messageIds";
 import { useApp } from "@/src/state/AppContext";
 import { colors, spacing } from "@/src/theme";
 import { AIChatMessage, AIMemoryType, ExtractedTextJob, SuggestedAIAction } from "@/src/types/ai";
@@ -146,7 +147,7 @@ export default function Assistant() {
   const [createdJobId, setCreatedJobId] = useState("");
   const [draftPreview, setDraftPreview] = useState("");
   const messages = useMemo(
-    () => (state.aiChatMessages ?? []).filter((message) => message.userId === state.currentUser.id),
+    () => dedupeMessagesById((state.aiChatMessages ?? []).filter((message) => message.userId === state.currentUser.id)),
     [state.aiChatMessages, state.currentUser.id]
   );
   const contextIndicator = getContextIndicator(state, input || lastPrompt || "today");
@@ -684,7 +685,7 @@ export default function Assistant() {
           <View style={styles.grow}>
             <Text tone="label">Pine X Assistant</Text>
             <Text tone="headline">Pine X Assistant</Text>
-            <Text tone="muted">AI messages: {usage.aiMessagesUsed} / {aiLimit === "unlimited" ? "unlimited" : aiLimit + usage.extraAiMessages} this month</Text>
+            <Text tone="muted">AI messages: {usage.aiMessagesUsed} / {aiLimit === "unlimited" ? "unlimited" : aiLimit + usage.extraAiMessages} this week</Text>
           </View>
           <Badge label={getAIModeLabel()} tone="neutral" />
         </View>
@@ -918,6 +919,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm
   },
   promptChip: {
+    maxWidth: "100%",
     borderRadius: 8,
     borderWidth: 1,
     borderColor: colors.border,
@@ -926,6 +928,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface
   },
   promptText: {
+    flexShrink: 1,
     color: colors.forest,
     fontSize: 13,
     fontWeight: "800"
