@@ -8,7 +8,6 @@ import {
   betaInterviewNotes,
   betaUsers,
   businesses,
-  hasAdminAccess,
   integrationRequests,
   publicProfiles,
   recentActivity,
@@ -18,6 +17,7 @@ import {
   whatsAppReply,
   type AutomationStatus
 } from "./adminData";
+import { logoutAction } from "./login/actions";
 
 const sections = [
   "Overview",
@@ -67,18 +67,6 @@ export default function AdminDashboard() {
       ["AI status", aiResult === "Not tested" ? "Not tested" : aiResult]
     ];
   }, [aiResult, automationState.length, betaUserState, foundingUsers.length, integrationState.length, supportState]);
-
-  if (!hasAdminAccess()) {
-    return (
-      <main className="min-h-screen bg-slate-950 px-6 py-16 text-white">
-        <div className="mx-auto max-w-xl rounded-2xl border border-white/10 bg-white/5 p-8">
-          <p className="text-sm font-bold uppercase tracking-[0.2em] text-amber-300">Admin only</p>
-          <h1 className="mt-4 text-3xl font-semibold">Access restricted</h1>
-          <p className="mt-4 text-white/70">This dashboard is for Pine X Systems internal users only. Normal Pocket OS users cannot access admin tooling.</p>
-        </div>
-      </main>
-    );
-  }
 
   async function copyText(label: string, text: string) {
     try {
@@ -140,6 +128,11 @@ export default function AdminDashboard() {
               </button>
             ))}
           </nav>
+          <form action={logoutAction} className="mt-6">
+            <button type="submit" className="w-full rounded-xl px-4 py-3 text-left text-sm font-semibold text-white/60 transition hover:bg-white/10 hover:text-white">
+              Log out
+            </button>
+          </form>
         </aside>
 
         <section className="p-5 sm:p-8">

@@ -19,7 +19,6 @@ import { getEntitlementsForState } from "@/src/lib/billing/entitlements";
 import { getUsage } from "@/src/lib/billing/usageTracker";
 import { assertNoServiceRoleKey, isSupabaseConfigured } from "@/src/lib/supabase/client";
 import { testSupabaseConnection } from "@/src/lib/supabase/sync";
-import { processSyncQueue } from "@/src/lib/sync/syncQueue";
 import { useApp } from "@/src/state/AppContext";
 import { colors, spacing } from "@/src/theme";
 
@@ -95,12 +94,6 @@ export default function AppHealthScreen() {
     Alert.alert("Supabase", result.message);
   }
 
-  async function syncNow() {
-    const results = await processSyncQueue(state);
-    const failed = results.filter((result) => !result.ok).length;
-    Alert.alert("Sync queue", results.length ? `${results.length} item${results.length === 1 ? "" : "s"} checked. ${failed} failed.` : "No pending sync items.");
-  }
-
   async function copyDebugInfo() {
     setErrorCount(await getSafeErrorCount());
     await getRecentAnalyticsEvents(5);
@@ -164,7 +157,6 @@ export default function AppHealthScreen() {
         <Button title="Test AI" icon="pulse-outline" onPress={testAi} />
         <Text tone="muted">{aiTest}</Text>
         <Button title="Test Supabase" icon="cloud-outline" variant="secondary" onPress={testSupabase} />
-        <Button title="Sync Now" icon="sync-outline" variant="secondary" onPress={syncNow} />
         <Button title="Test Save" icon="save-outline" variant="secondary" onPress={testSave} />
         <Button title="Copy Debug Info" icon="copy-outline" variant="secondary" onPress={copyDebugInfo} />
         <Button title="Report Problem" icon="flag-outline" variant="secondary" onPress={() => router.push("/settings/report-problem?screen=app_health" as never)} />

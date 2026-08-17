@@ -131,13 +131,6 @@ export type BetaInterviewNote = {
   createdAt: string;
 };
 
-export const adminSession = {
-  id: "admin-demo-user",
-  name: "Pine X Admin",
-  role: "admin" as AdminRole,
-  isAdmin: true
-};
-
 export const users: AdminUser[] = [
   { id: "u-001", name: "Eddy Demo", email: "eddy@example.com", phone: "+27 82 000 0000", business: "Eddy Auto Care", plan: "Founding 100", status: "active", joinedDate: "2026-05-12", lastActive: "Today", betaTester: true, founding100: true },
   { id: "u-002", name: "Naledi Mokoena", email: "naledi@example.com", phone: "+27 71 123 4567", business: "Naledi Plumbing", plan: "Pro", status: "active", joinedDate: "2026-05-18", lastActive: "Yesterday", betaTester: false, founding100: false },
@@ -244,10 +237,6 @@ export const adminSettings = [
   { label: "Referrals enabled", value: "Yes" },
   { label: "Public profiles enabled", value: "Yes" }
 ];
-
-export function hasAdminAccess() {
-  return adminSession.isAdmin && ["admin", "support", "developer", "billing", "viewer"].includes(adminSession.role);
-}
 
 export function quoteDraft(request: AutomationRequest) {
   return [

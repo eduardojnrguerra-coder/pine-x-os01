@@ -14,19 +14,9 @@ export function getPendingSyncCount(state: AppState) {
     ...state.customers,
     ...state.jobs,
     ...(state.documents ?? []),
-    ...(state.automationRequests ?? []),
-    ...(state.publicRequests ?? []),
-    ...(state.customerPortalLinks ?? []),
-    ...(state.quoteAcceptances ?? []),
-    ...(state.paymentSettings ? [state.paymentSettings] : []),
-    ...(state.referrals ?? []),
-    ...(state.reviewRequests ?? []),
-    ...(state.publicBusinessProfile ? [state.publicBusinessProfile] : [])
+    ...(state.automationRequests ?? [])
   ];
-  return rows.filter((row) => {
-    const status = (row as { syncStatus?: RecordSyncStatus }).syncStatus;
-    return status === "pending" || status === "local_only";
-  }).length;
+  return rows.filter((row) => row.syncStatus === "pending" || row.syncStatus === "local_only").length;
 }
 
 export function getFailedSyncCount(state: AppState) {
@@ -34,16 +24,9 @@ export function getFailedSyncCount(state: AppState) {
     ...state.customers,
     ...state.jobs,
     ...(state.documents ?? []),
-    ...(state.automationRequests ?? []),
-    ...(state.publicRequests ?? []),
-    ...(state.customerPortalLinks ?? []),
-    ...(state.quoteAcceptances ?? []),
-    ...(state.paymentSettings ? [state.paymentSettings] : []),
-    ...(state.referrals ?? []),
-    ...(state.reviewRequests ?? []),
-    ...(state.publicBusinessProfile ? [state.publicBusinessProfile] : [])
+    ...(state.automationRequests ?? [])
   ];
-  return rows.filter((row) => (row as { syncStatus?: RecordSyncStatus }).syncStatus === "failed").length;
+  return rows.filter((row) => row.syncStatus === "failed").length;
 }
 
 export function homeSyncLabel(state: AppState) {
@@ -53,3 +36,4 @@ export function homeSyncLabel(state: AppState) {
   if (state.sync.pendingCount > 0) return "Waiting to sync";
   return state.sync.lastSyncAt ? "Synced" : "Saved on this phone";
 }
+

@@ -75,7 +75,7 @@ export default function TesterTools() {
 
       <Card>
         <Text tone="title">Usage</Text>
-        <Text tone="muted">AI messages this week: {usage.aiMessagesUsed}</Text>
+        <Text tone="muted">AI messages: {usage.aiMessagesUsed}</Text>
         <Text tone="muted">Jobs: {usage.jobsCreated}</Text>
         <Text tone="muted">Customers: {usage.customersCreated}</Text>
         <Text tone="muted">Documents: {usage.documentsCreated}</Text>

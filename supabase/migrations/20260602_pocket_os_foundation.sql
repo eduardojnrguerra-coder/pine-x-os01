@@ -141,21 +141,6 @@ create table if not exists reminders (
   updated_at timestamptz not null default now()
 );
 
-create table if not exists pricebook_items (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
-  business_id uuid not null references businesses(id) on delete cascade,
-  title text not null,
-  description text,
-  category text,
-  unit_price numeric not null default 0,
-  default_quantity numeric not null default 1,
-  taxable boolean not null default false,
-  status text not null default 'active',
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
 create table if not exists documents (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -398,7 +383,6 @@ alter table quote_items enable row level security;
 alter table invoices enable row level security;
 alter table invoice_items enable row level security;
 alter table reminders enable row level security;
-alter table pricebook_items enable row level security;
 alter table documents enable row level security;
 alter table ai_memory enable row level security;
 alter table ai_chats enable row level security;
@@ -429,7 +413,6 @@ create policy "quote_items_business_members" on quote_items for all using (is_bu
 create policy "invoices_business_members" on invoices for all using (is_business_member(business_id)) with check (is_business_member(business_id));
 create policy "invoice_items_business_members" on invoice_items for all using (is_business_member(business_id)) with check (is_business_member(business_id));
 create policy "reminders_business_members" on reminders for all using (is_business_member(business_id)) with check (is_business_member(business_id));
-create policy "pricebook_items_business_members" on pricebook_items for all using (is_business_member(business_id)) with check (is_business_member(business_id));
 create policy "documents_business_members" on documents for all using (is_business_member(business_id)) with check (is_business_member(business_id));
 create policy "ai_memory_business_members" on ai_memory for all using (is_business_member(business_id)) with check (is_business_member(business_id));
 create policy "ai_chats_business_members" on ai_chats for all using (is_business_member(business_id)) with check (is_business_member(business_id));
@@ -453,3 +436,4 @@ create policy "public_profiles_owner_manage" on public_business_profiles for all
 -- Public requests can be inserted by anonymous users, but not read publicly.
 create policy "public_requests_public_insert" on public_requests for insert with check (true);
 create policy "public_requests_business_read" on public_requests for select using (is_business_member(business_id));
+

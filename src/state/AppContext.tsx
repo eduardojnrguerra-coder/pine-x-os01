@@ -1,5 +1,5 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createContext, PropsWithChildren, useContext, useEffect, useMemo, useState } from "react";
+import { encryptedStorage } from "@/src/lib/secureStorage";
 import { mergeAutomationTemplates } from "@/src/data/automationTemplates";
 import { initialState } from "@/src/data/mockData";
 import { PlanId } from "@/src/config/plans";
@@ -7,7 +7,6 @@ import { createSubscriptionState } from "@/src/lib/billing/subscriptionState";
 import { ensureMonthlyUsage } from "@/src/lib/billing/usageTracker";
 import { mergePublicProfileWithBusinessProfile } from "@/src/lib/growth/publicBusinessProfile";
 import { trackSafeEvent } from "@/src/lib/analytics/track";
-import { createChatMessageId, ensureSuggestedActionIds, repairDuplicateMessageIds } from "@/src/lib/ai/messageIds";
 import { AppState, Asset, BusinessProfile, Customer, DocumentStatus, Job, MoneyDocument, NotificationPreferences, SaveStatus } from "@/src/types";
 import { AIChatMessage, AIMemoryEntry, AssistantStyle } from "@/src/types/ai";
 import { AutomationTemplate, AutomationTemplateId } from "@/src/types/automations";
@@ -16,18 +15,15 @@ import { CalendarSyncSettings } from "@/src/types/calendar";
 import { ContactsSyncSettings } from "@/src/types/contacts";
 import { BetaExitSurvey, BetaFeedback, BetaUser } from "@/src/types/feedback";
 import { PublicBusinessProfile, PublicRequest, Referral, ReferralInfo, ReviewRequest, ShareEvent } from "@/src/types/growth";
-import { CustomerPortalLink, CustomerPortalSettings, PaymentSettings, QuoteAcceptance } from "@/src/types/customerPortal";
 import { RememberDraft, RememberItem } from "@/src/types/remember";
 import { SetupStatus, SetupTaskId } from "@/src/types/setup";
 import { AutomationRequest } from "@/src/types/automationRequests";
 import { IntegrationConnection, IntegrationRequest, SyncLog, WebhookEndpoint, WebhookEvent } from "@/src/types/integrations";
 import type { CloudAuthState, AppSyncState } from "@/src/types/sync";
-import type { BusinessLogo } from "@/src/types/businessLogo";
-import { isSupabaseConfigured } from "@/src/lib/supabase/client";
+import { assertNoServiceRoleKey, isSupabaseConfigured } from "@/src/lib/supabase/client";
 import { restoreAuthSession, logoutSupabase } from "@/src/lib/supabase/auth";
 import { getFailedSyncCount, getPendingSyncCount } from "@/src/lib/sync/syncStatus";
 import { queueSync } from "@/src/lib/sync/syncQueue";
-import { createPortalToken, mergePaymentSettings } from "@/src/lib/customerPortal";
 
 const STORAGE_KEY = "pine-x-pocket-os-state";
 
@@ -37,10 +33,6 @@ type AppContextValue = {
   saveStatus: SaveStatus;
   completeOnboarding: (profile: BusinessProfile, notifications: NotificationPreferences) => void;
   updateBusinessProfile: (profile: Partial<BusinessProfile>) => void;
-  setPendingBusinessLogo: (logo?: BusinessLogo) => void;
-  saveBusinessLogoRecord: (logo: BusinessLogo) => void;
-  updateBusinessLogoRecord: (patch: Partial<BusinessLogo>) => void;
-  removeBusinessLogoRecord: () => void;
   addCustomer: (customer: Omit<Customer, "id">) => string;
   updateCustomer: (id: string, patch: Partial<Customer>) => void;
   importCustomers: (customers: Array<Omit<Customer, "id">>) => number;
@@ -64,12 +56,7 @@ type AppContextValue = {
   updateBetaUser: (patch: Partial<BetaUser>) => void;
   saveBetaExitSurvey: (survey: Omit<BetaExitSurvey, "id" | "userId" | "businessId" | "createdAt">) => void;
   updatePublicBusinessProfile: (patch: Partial<PublicBusinessProfile>) => void;
-  updateCustomerPortalSettings: (patch: Partial<CustomerPortalSettings>) => void;
-  updatePaymentSettings: (patch: Partial<PaymentSettings>) => void;
-  saveCustomerPortalLink: (link: Omit<CustomerPortalLink, "id" | "userId" | "businessId" | "token" | "status" | "viewCount" | "createdAt" | "updatedAt"> & { token?: string; status?: CustomerPortalLink["status"]; expiresAt?: string }) => CustomerPortalLink;
-  saveQuoteAcceptance: (acceptance: Omit<QuoteAcceptance, "id" | "userId" | "businessId" | "acceptedAt" | "createdAt">) => string;
-  savePublicRequest: (request: Omit<PublicRequest, "id" | "createdAt" | "status"> & { id?: string; createdAt?: string; status?: PublicRequest["status"] }) => string;
-  updatePublicRequest: (id: string, patch: Partial<PublicRequest>) => void;
+  savePublicRequest: (request: Omit<PublicRequest, "id" | "createdAt" | "status"> & { status?: PublicRequest["status"] }) => string;
   saveReferral: (referral: Omit<Referral, "id" | "userId" | "businessId" | "createdAt" | "updatedAt">) => string;
   saveReviewRequest: (request: Omit<ReviewRequest, "id" | "userId" | "businessId" | "createdAt">) => string;
   saveShareEvent: (event: Omit<ShareEvent, "id" | "userId" | "businessId" | "createdAt">) => string;
@@ -124,7 +111,8 @@ export function AppProvider({ children }: PropsWithChildren) {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
 
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
+    assertNoServiceRoleKey();
+    encryptedStorage.getItem(STORAGE_KEY)
       .then((stored) => {
         if (stored) {
           const parsed = JSON.parse(stored) as Partial<AppState>;
@@ -158,11 +146,7 @@ export function AppProvider({ children }: PropsWithChildren) {
             profile: { ...initialState.profile, ...parsed.profile },
             referralInfo: parsed.referralInfo,
             publicBusinessProfile: mergePublicProfileWithBusinessProfile(parsed.publicBusinessProfile, { ...initialState.profile, ...parsed.profile }, currentUser.id, businessId),
-            publicRequests: (parsed.publicRequests ?? initialState.publicRequests).map((request) => ({ ...request, userId: request.userId ?? currentUser.id, businessId: request.businessId ?? businessId, updatedAt: request.updatedAt ?? request.createdAt })),
-            customerPortalSettings: { ...initialState.customerPortalSettings, ...parsed.customerPortalSettings },
-            customerPortalLinks: scopeRows(parsed.customerPortalLinks, currentUser.id, businessId) as CustomerPortalLink[],
-            quoteAcceptances: scopeRows(parsed.quoteAcceptances, currentUser.id, businessId) as QuoteAcceptance[],
-            paymentSettings: mergePaymentSettings({ existing: parsed.paymentSettings, profile: { ...initialState.profile, ...parsed.profile }, userId: currentUser.id, businessId }),
+            publicRequests: (parsed.publicRequests ?? initialState.publicRequests).map((request) => ({ ...request, businessId: request.businessId ?? businessId })),
             referrals: scopeRows(parsed.referrals, currentUser.id, businessId) as Referral[],
             reviewRequests: scopeRows(parsed.reviewRequests, currentUser.id, businessId) as ReviewRequest[],
             shareEvents: scopeRows(parsed.shareEvents, currentUser.id, businessId) as ShareEvent[],
@@ -180,10 +164,7 @@ export function AppProvider({ children }: PropsWithChildren) {
             contactsSync: { ...initialState.contactsSync, ...parsed.contactsSync },
             calendarSync: { ...initialState.calendarSync, ...parsed.calendarSync },
             rememberItems: scopeRows(parsed.rememberItems, currentUser.id, businessId) as RememberItem[],
-            aiChatMessages: repairDuplicateMessageIds(
-              scopeRows(parsed.aiChatMessages ?? initialState.aiChatMessages, currentUser.id, businessId) as AIChatMessage[],
-              { debugLabel: "hydration" }
-            ),
+            aiChatMessages: parsed.aiChatMessages ?? initialState.aiChatMessages,
             aiMemory: scopeRows(parsed.aiMemory, currentUser.id, businessId),
             knowledgeSources: scopeRows(parsed.knowledgeSources, currentUser.id, businessId),
             knowledgeChunks: scopeRows(parsed.knowledgeChunks, currentUser.id, businessId),
@@ -240,7 +221,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     if (hydrated) {
       setSaveStatus("saving");
-      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+      encryptedStorage.setItem(STORAGE_KEY, JSON.stringify(state))
         .then(() => setSaveStatus("saved"))
         .catch((error) => {
           console.warn("Local save failed", error);
@@ -264,76 +245,8 @@ export function AppProvider({ children }: PropsWithChildren) {
       updateBusinessProfile: (profile) =>
         setState((current) => ({
           ...current,
-          profile: { ...current.profile, ...profile },
-          publicBusinessProfile: profile.logoUri || profile.businessLogo || profile.businessName || profile.phone || profile.whatsapp || profile.email || profile.serviceArea
-            ? {
-                ...current.publicBusinessProfile,
-                businessName: profile.businessName ?? current.publicBusinessProfile.businessName,
-                logoUri: profile.logoUri ?? profile.businessLogo?.headerUri ?? profile.businessLogo?.squareUri ?? current.publicBusinessProfile.logoUri,
-                phone: profile.phone ?? current.publicBusinessProfile.phone,
-                whatsapp: profile.whatsapp ?? current.publicBusinessProfile.whatsapp,
-                email: profile.email ?? current.publicBusinessProfile.email,
-                areaServed: profile.serviceArea ?? current.publicBusinessProfile.areaServed,
-                updatedAt: new Date().toISOString()
-              }
-            : current.publicBusinessProfile
+          profile: { ...current.profile, ...profile }
         })),
-      setPendingBusinessLogo: (logo) =>
-        setState((current) => ({
-          ...current,
-          pendingBusinessLogo: logo
-        })),
-      saveBusinessLogoRecord: (logo) =>
-        setState((current) => {
-          const now = new Date().toISOString();
-          const displayUri = logo.headerUri || logo.squareUri || logo.thumbnailUri || logo.originalUri;
-          return {
-            ...current,
-            pendingBusinessLogo: undefined,
-            profile: {
-              ...current.profile,
-              businessLogo: { ...logo, processingStatus: "ready", updatedAt: now },
-              logoUri: displayUri
-            },
-            publicBusinessProfile: {
-              ...current.publicBusinessProfile,
-              logoUri: displayUri,
-              updatedAt: now
-            },
-            setupTasks: current.setupTasks.map((task) => task.id === "business_logo" ? { ...task, status: "complete", updatedAt: now } : task)
-          };
-        }),
-      updateBusinessLogoRecord: (patch) =>
-        setState((current) => {
-          if (!current.profile.businessLogo) return current;
-          const now = new Date().toISOString();
-          const logo = { ...current.profile.businessLogo, ...patch, updatedAt: now };
-          const displayUri = logo.headerUri || logo.squareUri || logo.thumbnailUri || logo.originalUri;
-          return {
-            ...current,
-            profile: { ...current.profile, businessLogo: logo, logoUri: displayUri },
-            publicBusinessProfile: { ...current.publicBusinessProfile, logoUri: displayUri, updatedAt: now }
-          };
-        }),
-      removeBusinessLogoRecord: () =>
-        setState((current) => {
-          const now = new Date().toISOString();
-          return {
-            ...current,
-            pendingBusinessLogo: undefined,
-            profile: {
-              ...current.profile,
-              businessLogo: undefined,
-              logoUri: undefined
-            },
-            publicBusinessProfile: {
-              ...current.publicBusinessProfile,
-              logoUri: undefined,
-              updatedAt: now
-            },
-            setupTasks: current.setupTasks.map((task) => task.id === "business_logo" ? { ...task, status: "not_started", updatedAt: now } : task)
-          };
-        }),
       addCustomer: (customer) => {
         const id = `c-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         const now = new Date().toISOString();
@@ -482,16 +395,13 @@ export function AppProvider({ children }: PropsWithChildren) {
           })
         })),
       updateJob: (id, patch) =>
-        {
-          setState((current) => ({
-            ...current,
-            jobs: current.jobs.map((job) => {
-              const now = new Date().toISOString();
-              return job.id === id ? { ...job, ...patch, updatedAt: now, localUpdatedAt: now, syncStatus: current.auth.mode === "cloud" ? "pending" : job.syncStatus ?? "local_only" } : job;
-            })
-          }));
-          if (state.auth.mode === "cloud") queueSync({ table: "jobs", recordId: id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
-        },
+        setState((current) => ({
+          ...current,
+          jobs: current.jobs.map((job) => {
+            const now = new Date().toISOString();
+            return job.id === id ? { ...job, ...patch, updatedAt: now, localUpdatedAt: now, syncStatus: current.auth.mode === "cloud" ? "pending" : job.syncStatus ?? "local_only" } : job;
+          })
+        })),
       addDocument: (document) => {
         const id = `d-${Date.now()}`;
         const now = new Date().toISOString();
@@ -508,15 +418,12 @@ export function AppProvider({ children }: PropsWithChildren) {
         return id;
       },
       updateDocumentStatus: (id, status) =>
-        {
-          setState((current) => ({
-            ...current,
-            documents: (current.documents ?? []).map((document) =>
-              document.id === id ? { ...document, status, updatedAt: new Date().toISOString(), localUpdatedAt: new Date().toISOString(), syncStatus: current.auth.mode === "cloud" ? "pending" : document.syncStatus ?? "local_only" } : document
-            )
-          }));
-          if (state.auth.mode === "cloud") queueSync({ table: "documents", recordId: id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
-        },
+        setState((current) => ({
+          ...current,
+          documents: (current.documents ?? []).map((document) =>
+            document.id === id ? { ...document, status, updatedAt: new Date().toISOString(), localUpdatedAt: new Date().toISOString(), syncStatus: current.auth.mode === "cloud" ? "pending" : document.syncStatus ?? "local_only" } : document
+          )
+        })),
       convertQuoteToInvoice: (id) =>
         setState((current) => ({
           ...current,
@@ -648,110 +555,34 @@ export function AppProvider({ children }: PropsWithChildren) {
           }, ...(current.betaExitSurveys ?? [])]
         })),
       updatePublicBusinessProfile: (patch) =>
-        {
-          setState((current) => {
-            const now = new Date().toISOString();
-            const profile = mergePublicProfileWithBusinessProfile(current.publicBusinessProfile, current.profile, current.currentUser.id, current.businessId);
-            return {
-              ...current,
-              publicBusinessProfile: {
-                ...profile,
-                ...patch,
-                userId: current.currentUser.id,
-                businessId: current.businessId,
-                updatedAt: now
-              }
-            };
-          });
-          if (state.auth.mode === "cloud" && state.publicBusinessProfile?.id) queueSync({ table: "public_business_profiles", recordId: state.publicBusinessProfile.id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
-        },
-      updateCustomerPortalSettings: (patch) =>
-        setState((current) => ({
-          ...current,
-          customerPortalSettings: { ...current.customerPortalSettings, ...patch }
-        })),
-      updatePaymentSettings: (patch) =>
         setState((current) => {
           const now = new Date().toISOString();
-          const existing = mergePaymentSettings({ existing: current.paymentSettings, profile: current.profile, userId: current.currentUser.id, businessId: current.businessId });
           return {
             ...current,
-            paymentSettings: {
-              ...existing,
+            publicBusinessProfile: {
+              ...mergePublicProfileWithBusinessProfile(current.publicBusinessProfile, current.profile, current.currentUser.id, current.businessId),
               ...patch,
               userId: current.currentUser.id,
               businessId: current.businessId,
-              updatedAt: now,
-              syncStatus: current.auth.mode === "cloud" ? "pending" : "local_only"
+              updatedAt: now
             }
           };
         }),
-      saveCustomerPortalLink: (link) => {
-        const now = new Date().toISOString();
-        const id = `portal-link-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        const savedLink: CustomerPortalLink = {
-          ...link,
-          id,
-          userId: state.currentUser.id,
-          businessId: state.businessId,
-          token: link.token ?? createPortalToken(link.type),
-          status: link.status ?? "active",
-          viewCount: 0,
-          createdAt: now,
-          updatedAt: now,
-          syncStatus: state.auth.mode === "cloud" ? "pending" : "local_only",
-          localUpdatedAt: now
-        };
-        setState((current) => ({
-          ...current,
-          customerPortalLinks: [savedLink, ...(current.customerPortalLinks ?? [])]
-        }));
-        if (state.auth.mode === "cloud") queueSync({ table: "customer_portal_links", recordId: id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
-        return savedLink;
-      },
-      saveQuoteAcceptance: (acceptance) => {
-        const now = new Date().toISOString();
-        const id = `quote-acceptance-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        setState((current) => ({
-          ...current,
-          quoteAcceptances: [{
-            ...acceptance,
-            id,
-            userId: current.currentUser.id,
-            businessId: current.businessId,
-            acceptedAt: now,
-            createdAt: now,
-            syncStatus: current.auth.mode === "cloud" ? "pending" : "local_only"
-          }, ...(current.quoteAcceptances ?? [])]
-        }));
-        if (state.auth.mode === "cloud") queueSync({ table: "quote_acceptances", recordId: id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
-        return id;
-      },
       savePublicRequest: (request) => {
-        const id = request.id ?? `public-request-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        const now = new Date().toISOString();
+        const id = `public-request-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         setState((current) => ({
           ...current,
           publicRequests: [{
             ...request,
             id,
-            userId: current.currentUser.id,
             businessId: current.businessId,
             status: request.status ?? "new",
-            createdAt: request.createdAt ?? now,
-            updatedAt: request.updatedAt ?? now
+            createdAt: new Date().toISOString()
           }, ...(current.publicRequests ?? [])]
         }));
-        if (state.auth.mode === "cloud") queueSync({ table: "public_requests", recordId: id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
+        if (state.auth.mode === "cloud") queueSync({ table: "custom_automation_requests", recordId: id, operation: "upsert", userId: state.currentUser.id, businessId: state.businessId }).catch(() => undefined);
         return id;
       },
-      updatePublicRequest: (id, patch) =>
-        setState((current) => ({
-          ...current,
-          publicRequests: (current.publicRequests ?? []).map((request) =>
-            request.id === id ? { ...request, ...patch, updatedAt: new Date().toISOString() } : request
-          )
-        })),
       saveReferral: (referral) => {
         const id = `referral-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         const now = new Date().toISOString();
@@ -895,18 +726,14 @@ export function AppProvider({ children }: PropsWithChildren) {
         const now = new Date().toISOString();
         const fullMessage: AIChatMessage = {
           ...message,
-          id: createChatMessageId(),
+          id: `chat-${Date.now()}`,
           userId: state.currentUser.id,
           businessId: state.businessId,
-          createdAt: now,
-          suggestedActions: ensureSuggestedActionIds(message.suggestedActions)
+          createdAt: now
         };
         setState((current) => ({
           ...current,
-          aiChatMessages: repairDuplicateMessageIds([
-            ...(current.aiChatMessages ?? []),
-            { ...fullMessage, userId: current.currentUser.id, businessId: current.businessId }
-          ], { debugLabel: "append" })
+          aiChatMessages: [...(current.aiChatMessages ?? []), { ...fullMessage, userId: current.currentUser.id, businessId: current.businessId }]
         }));
         return fullMessage;
       },
@@ -1005,7 +832,7 @@ export function AppProvider({ children }: PropsWithChildren) {
         }),
       resetOnboarding: () => setState((current) => ({ ...current, onboardingComplete: false })),
       resetDemoData: async () => {
-        await AsyncStorage.removeItem(STORAGE_KEY);
+        await encryptedStorage.removeItem(STORAGE_KEY);
         setState(freshInitialState());
       },
       setCloudAccount: (auth) =>
@@ -1086,11 +913,7 @@ export function AppProvider({ children }: PropsWithChildren) {
             jobs: current.jobs.map((item) => ({ ...item, userId, businessId, syncStatus: "pending", localUpdatedAt: now, updatedAt: item.updatedAt ?? now })),
             documents: (current.documents ?? []).map((item) => ({ ...item, userId, businessId, syncStatus: "pending", localUpdatedAt: now, updatedAt: item.updatedAt ?? now })),
             automationRequests: (current.automationRequests ?? []).map((item) => ({ ...item, userId, businessId, syncStatus: "pending", localUpdatedAt: now, updatedAt: item.updatedAt ?? now })),
-            customerPortalLinks: (current.customerPortalLinks ?? []).map((item) => ({ ...item, userId, businessId, syncStatus: "pending", localUpdatedAt: now, updatedAt: item.updatedAt ?? now })),
-            quoteAcceptances: (current.quoteAcceptances ?? []).map((item) => ({ ...item, userId, businessId, syncStatus: "pending" })),
-            paymentSettings: { ...current.paymentSettings, userId, businessId, syncStatus: "pending", updatedAt: now },
-            publicRequests: (current.publicRequests ?? []).map((item) => ({ ...item, userId, businessId, updatedAt: item.updatedAt ?? now })),
-            sync: { ...current.sync, status: "pending", pendingCount: current.customers.length + current.jobs.length + (current.documents ?? []).length + (current.automationRequests ?? []).length + (current.customerPortalLinks ?? []).length + (current.quoteAcceptances ?? []).length + 1 }
+            sync: { ...current.sync, status: "pending", pendingCount: current.customers.length + current.jobs.length + (current.documents ?? []).length + (current.automationRequests ?? []).length }
           };
         })
     }),

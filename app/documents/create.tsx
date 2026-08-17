@@ -36,7 +36,6 @@ export default function CreateDocument() {
   const [discount, setDiscount] = useState("0");
   const [paymentTerms, setPaymentTerms] = useState("Payment due within 7 days.");
   const [bankingDetails, setBankingDetails] = useState(state.profile.bankingDetails ?? "");
-  const [paymentLink, setPaymentLink] = useState(state.profile.paymentLink ?? "");
   const [notes, setNotes] = useState("");
   const [rememberQuery, setRememberQuery] = useState("");
 
@@ -97,7 +96,7 @@ export default function CreateDocument() {
 
     const document = createMoneyDocument({
       type,
-      profile: { ...state.profile, paymentLink },
+      profile: state.profile,
       customer: selectedCustomer,
       job: selectedJob,
       vatRegistered,
@@ -235,7 +234,6 @@ export default function CreateDocument() {
         <Field testID="document.paymentTermsInput" label="Payment terms" value={paymentTerms} onChangeText={setPaymentTerms} />
         <HelpLink articleId="invoice_terms" label="What are invoice terms?" />
         <Field testID="document.bankingDetailsInput" label="Banking details" value={bankingDetails} multiline onChangeText={setBankingDetails} />
-        <Field label="Payment link (optional)" value={paymentLink} autoCapitalize="none" onChangeText={setPaymentLink} />
         <Field testID="document.notesInput" label="Notes" value={notes} multiline onChangeText={setNotes} />
         <Button title={type === "Quote" ? "Preview quote" : "Preview invoice"} icon="document-text-outline" testID="document.createPreviewButton" onPress={save} />
       </Card>

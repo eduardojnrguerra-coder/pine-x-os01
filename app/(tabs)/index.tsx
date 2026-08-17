@@ -3,7 +3,6 @@ import { Alert, Linking, Pressable, Share, StyleSheet, View } from "react-native
 import { router } from "expo-router";
 import { Badge } from "@/src/components/Badge";
 import { Button } from "@/src/components/Button";
-import { BusinessLogo } from "@/src/components/business/BusinessLogo";
 import { Card } from "@/src/components/Card";
 import { HelpIcon } from "@/src/components/help/HelpIcon";
 import { Screen } from "@/src/components/Screen";
@@ -142,19 +141,13 @@ export default function Home() {
   return (
     <Screen>
       <View style={styles.header}>
-        <View style={styles.businessHeader}>
-          <BusinessLogo logo={state.profile.businessLogo} businessName={state.profile.businessName} variant="thumbnail" size={48} background="light" />
-          <View style={styles.grow}>
-            <Text tone="title">{state.profile.businessName || "Your business"}</Text>
-            <Text tone="muted">{state.auth.mode === "demo" ? "Demo mode - " : ""}{saveStatus === "saving" ? saveLabel(saveStatus) : homeSyncLabel(state)}</Text>
-          </View>
-        </View>
         <View style={styles.grow}>
           <Text tone="headline">{greeting()}, {state.profile.ownerName || "there"}</Text>
           <Text tone="muted">Here's what needs attention today.</Text>
-          <Text tone="muted">{todayText}</Text>
-          {!state.profile.businessLogo && activationDone < activationItems.length ? <Button title="Add logo" icon="image-outline" variant="secondary" size="small" onPress={() => router.push("/settings/business-details" as never)} /> : null}
+          <Text tone="muted">{state.profile.businessName || "Your business"} - {todayText}</Text>
+          {state.auth.mode === "demo" ? <Badge label="Demo mode" tone="neutral" /> : null}
         </View>
+        <Text tone="muted">{saveStatus === "saving" ? saveLabel(saveStatus) : homeSyncLabel(state)}</Text>
       </View>
 
       {activationDone < activationItems.length ? (
@@ -363,19 +356,16 @@ function Pulse({ label, value }: { label: string; value: number }) {
 function MoneyRecoveryRow({ label, action, onPress }: { label: string; action: string; onPress: () => void }) {
   return (
     <View style={styles.moneyRecoveryRow}>
-      <Text style={[styles.moneyText, styles.moneyRecoveryLabel]}>{label}</Text>
-      <Button title={action} icon="arrow-forward-outline" size="normal" variant="secondary" onPress={onPress} style={styles.moneyRecoveryButton} />
+      <Text style={styles.moneyText}>{label}</Text>
+      <Button title={action} icon="arrow-forward-outline" size="small" variant="secondary" onPress={onPress} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   header: {
-    gap: spacing.sm
-  },
-  businessHeader: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: spacing.sm
   },
   grow: {
@@ -477,20 +467,13 @@ const styles = StyleSheet.create({
     color: colors.surface
   },
   moneyRecoveryRow: {
-    alignItems: "stretch",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     gap: spacing.sm,
     borderTopWidth: 1,
     borderTopColor: "rgba(255,255,255,0.18)",
     paddingTop: spacing.sm
-  },
-  moneyRecoveryLabel: {
-    flexShrink: 1,
-    fontSize: 16,
-    fontWeight: "800"
-  },
-  moneyRecoveryButton: {
-    alignSelf: "stretch",
-    width: "100%"
   },
   helpHeader: {
     flexDirection: "row",

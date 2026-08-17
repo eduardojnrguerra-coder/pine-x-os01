@@ -1,6 +1,5 @@
 export type SetupTaskId =
   | "business_details"
-  | "business_logo"
   | "services"
   | "clients"
   | "current_jobs"

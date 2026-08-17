@@ -62,9 +62,7 @@ export default function CloudAccountScreen() {
         </View>
         <Info label="Supabase configured" value={isSupabaseConfigured() ? "yes" : "no"} />
         <Info label="Service role exposed" value={assertNoServiceRoleKey() ? "no" : "check env"} />
-        <Info label="Current plan" value={state.currentPlan} />
         <Info label="Sync status" value={state.sync.status} />
-        <Info label="Last synced" value={state.sync.lastSyncAt ?? "Not synced yet"} />
         <Info label="Pending sync" value={String(state.sync.pendingCount)} />
         <Info label="Failed sync" value={String(state.sync.failedCount)} />
         <Info label="Supabase status" value={state.sync.supabaseStatus} />
@@ -111,3 +109,4 @@ const styles = StyleSheet.create({
   infoRow: { flexDirection: "row", justifyContent: "space-between", gap: spacing.sm },
   migrationCard: { borderStyle: "dashed" }
 });
+

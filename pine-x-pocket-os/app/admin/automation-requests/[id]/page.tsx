@@ -4,9 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
-  adminSession,
   automationRequests,
-  hasAdminAccess,
   quoteDraft,
   whatsAppReply,
   type AutomationStatus,
@@ -25,21 +23,6 @@ export default function AutomationRequestDetail() {
 
   const quote = useMemo(() => (request ? quoteDraft({ ...request, status }) : ""), [request, status]);
   const reply = useMemo(() => (request ? whatsAppReply({ ...request, status }) : ""), [request, status]);
-
-  if (!hasAdminAccess()) {
-    return (
-      <main className="min-h-screen bg-slate-950 px-6 py-16 text-white">
-        <div className="mx-auto max-w-xl rounded-2xl border border-white/10 bg-white/5 p-8">
-          <p className="text-sm font-bold uppercase tracking-[0.2em] text-amber-300">Admin only</p>
-          <h1 className="mt-4 text-3xl font-semibold">Access restricted</h1>
-          <p className="mt-4 text-white/70">This detail screen is only available to Pine X Systems internal users.</p>
-          <Link className="mt-6 inline-flex rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-950" href="/">
-            Go to site
-          </Link>
-        </div>
-      </main>
-    );
-  }
 
   if (!request) {
     return (
@@ -78,7 +61,7 @@ export default function AutomationRequestDetail() {
       ...current,
       {
         id: `note-${Date.now()}`,
-        adminUserId: adminSession.id,
+        adminUserId: "admin",
         entityType: "custom_automation_request",
         entityId: requestId,
         note: cleanNote,

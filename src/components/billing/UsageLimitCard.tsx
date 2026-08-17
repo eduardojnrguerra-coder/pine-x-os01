@@ -18,13 +18,13 @@ export function UsageLimitCard({ state }: { state: AppState }) {
     { label: "Customers", value: Math.max(state.customers.length, usage.customersCreated), limit: getPlanLimit(state.currentPlan, "customers") },
     { label: "Active jobs", value: Math.max(activeJobs, usage.jobsCreated), limit: getPlanLimit(state.currentPlan, "jobs") },
     { label: "Quotes / invoices", value: usage.documentsCreated, limit: getPlanLimit(state.currentPlan, "documents") },
-    { label: "AI messages this week", value: usage.aiMessagesUsed, limit: getPlanLimit(state.currentPlan, "aiMessages") },
+    { label: "AI messages", value: usage.aiMessagesUsed, limit: getPlanLimit(state.currentPlan, "aiMessages") },
     { label: "Exports/imports", value: usage.importsUsed, limit: getPlanLimit(state.currentPlan, "imports") }
   ];
   return (
     <Card>
-      <Text tone="title">Usage and limits</Text>
-      <Text tone="muted">Customers, jobs, documents, and imports use monthly limits. AI messages reset weekly.</Text>
+      <Text tone="title">Usage this month</Text>
+      <Text tone="muted">Your data is safe if you downgrade. Limits only restrict creating more items or using paid features.</Text>
       {rows.map((row) => (
         <View key={row.label} style={styles.row}>
           <Text>{row.label}</Text>
@@ -43,3 +43,4 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs
   }
 });
+

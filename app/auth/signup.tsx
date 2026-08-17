@@ -19,8 +19,8 @@ export default function SignupScreen() {
   const [loading, setLoading] = useState(false);
 
   async function signup() {
-    if (!email.trim() || password.length < 6 || !businessName.trim()) {
-      Alert.alert("Check details", "Add an email, a password of at least 6 characters, and a business name.");
+    if (!email.trim() || password.length < 8 || !businessName.trim()) {
+      Alert.alert("Check details", "Add an email, a password of at least 8 characters, and a business name.");
       return;
     }
     setLoading(true);

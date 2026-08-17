@@ -1,46 +1,52 @@
 import { buildPrivateChatPrompt, businessContextPrompt, messagePrompt } from "@/src/lib/ai/prompts";
 import { mockAIProvider, simpleExtractJob } from "@/src/lib/ai/mockProvider";
-import { routeOllamaRequest } from "@/src/lib/ai/modelRouter";
 import { setAIStatus } from "@/src/lib/ai/status";
-import { AIChatResponse, AIModelTaskCategory, BusinessAIConfig, BusinessAIProvider, MessageTone } from "@/src/types/ai";
+import { AIChatResponse, BusinessAIConfig, BusinessAIProvider, MessageTone } from "@/src/types/ai";
 import { ImportKind } from "@/src/types/imports";
 import { EmailMessage } from "@/src/types/email";
 
-async function askOllama(input: {
-  prompt: string;
-  config: BusinessAIConfig;
-  category: AIModelTaskCategory;
-  responseFormat?: "json" | "text";
-  allowSmartFallback?: boolean;
-}) {
-  const response = await routeOllamaRequest({
-    category: input.category,
-    prompt: input.prompt,
-    responseFormat: input.responseFormat ?? "json",
-    allowSmartFallback: input.allowSmartFallback
-  }, input.config);
-  setAIStatus({
-    provider: "direct-ollama-dev",
-    available: true,
-    modeLabel: "Direct Ollama dev mode",
-    gatewayUrl: input.config.gatewayUrl,
-    baseUrl: input.config.ollamaBaseUrl,
-    model: response.model,
-    fastModel: input.config.fastModel,
-    smartModel: input.config.smartModel,
-    visionModel: input.config.visionModel,
-    selectedModel: response.model,
-    selectedTaskCategory: response.category,
-    reachable: true,
-    gatewayReachable: false,
-    ollamaReachable: true,
-    modelAvailable: true,
-    generateWorks: true,
-    lastRequestTimeMs: response.durationMs,
-    fallbackUsed: response.fallbackUsed,
-    lastError: undefined
-  });
-  return response.content;
+async function askOllama(prompt: string, config: BusinessAIConfig, timeoutMs = 10000) {
+  const startedAt = Date.now();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${config.ollamaBaseUrl}/api/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: config.ollamaModel,
+        prompt,
+        stream: false,
+        format: "json"
+      }),
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error(`Ollama failed with ${response.status}`);
+    const data = (await response.json()) as { response?: string };
+    setAIStatus({
+      provider: "direct-ollama-dev",
+      available: true,
+      modeLabel: "Direct Ollama dev mode",
+      gatewayUrl: config.gatewayUrl,
+      baseUrl: config.ollamaBaseUrl,
+      model: config.ollamaModel,
+      reachable: true,
+      gatewayReachable: false,
+      ollamaReachable: true,
+      modelAvailable: true,
+      generateWorks: true,
+      lastRequestTimeMs: Date.now() - startedAt,
+      fallbackUsed: false,
+      lastError: undefined
+    });
+    return stripThinking(data.response ?? "");
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function stripThinking(text: string) {
+  return text.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
 }
 
 function parseChatResponse(raw: string, fallback: AIChatResponse): AIChatResponse {
@@ -87,7 +93,7 @@ export function createOllamaProvider(config: BusinessAIConfig): BusinessAIProvid
     chat(input) {
       return fallback(async () => {
         const fallbackResponse = await mockAIProvider.chat(input);
-        const raw = await askOllama({ prompt: buildPrivateChatPrompt(input), config, category: "fast_text", responseFormat: "json" });
+        const raw = await askOllama(buildPrivateChatPrompt(input), config);
         const response = parseChatResponse(raw, fallbackResponse);
         setAIStatus({ lastContextUsed: response.contextUsed });
         return response;
@@ -95,7 +101,7 @@ export function createOllamaProvider(config: BusinessAIConfig): BusinessAIProvid
     },
     summariseToday(input) {
       return fallback(async () => {
-        const raw = await askOllama({ prompt: `${businessContextPrompt(input)}\nReturn JSON with text and nextRecommendedAction.`, config, category: "fast_text", responseFormat: "json" });
+        const raw = await askOllama(`${businessContextPrompt(input)}\nReturn JSON with text and nextRecommendedAction.`, config);
         const parsed = JSON.parse(raw) as { text?: string; nextRecommendedAction?: string };
         const mock = await mockAIProvider.summariseToday(input);
         return { ...mock, text: parsed.text ?? mock.text, nextRecommendedAction: parsed.nextRecommendedAction ?? mock.nextRecommendedAction };
@@ -105,17 +111,17 @@ export function createOllamaProvider(config: BusinessAIConfig): BusinessAIProvid
       return mockAIProvider.suggestNextActions(input);
     },
     writeCustomerMessage(input) {
-      return fallback(async () => askOllama({ prompt: messagePrompt(input.tone as MessageTone, input.roughText), config, category: "fast_text", responseFormat: "text", allowSmartFallback: false }), () => mockAIProvider.writeCustomerMessage(input));
+      return fallback(async () => askOllama(messagePrompt(input.tone as MessageTone, input.roughText), config), () => mockAIProvider.writeCustomerMessage(input));
     },
     draftPaymentReminder(input) {
-      return fallback(async () => askOllama({ prompt: messagePrompt("payment_reminder"), config, category: "fast_text", responseFormat: "text", allowSmartFallback: false }), () => mockAIProvider.draftPaymentReminder(input));
+      return fallback(async () => askOllama(messagePrompt("payment_reminder"), config), () => mockAIProvider.draftPaymentReminder(input));
     },
     draftQuoteFollowUp(input) {
-      return fallback(async () => askOllama({ prompt: messagePrompt("quote_follow_up"), config, category: "fast_text", responseFormat: "text", allowSmartFallback: false }), () => mockAIProvider.draftQuoteFollowUp(input));
+      return fallback(async () => askOllama(messagePrompt("quote_follow_up"), config), () => mockAIProvider.draftQuoteFollowUp(input));
     },
     extractJobFromText(input) {
       return fallback(async () => {
-        const raw = await askOllama({ prompt: `Extract a job as JSON with customerName, phone, title, dateTime, notes and confidence from 0 to 1:\n${input.text}`, config, category: "structured_extraction", responseFormat: "json" });
+        const raw = await askOllama(`Extract a job as JSON with customerName, phone, title, dateTime, notes:\n${input.text}`, config);
         return { ...simpleExtractJob(input.text), ...JSON.parse(raw) };
       }, () => mockAIProvider.extractJobFromText(input));
     },
@@ -124,25 +130,25 @@ export function createOllamaProvider(config: BusinessAIConfig): BusinessAIProvid
     },
     classifyImportContent(input) {
       return fallback(async () => {
-        const raw = await askOllama({ prompt: `Classify this import as JSON only: {"kind":"clients|jobs|invoices|remember|mixed","confidence":0.8}. Text:\n${input.text.slice(0, 2000)}`, config, category: "fast_text", responseFormat: "json" });
+        const raw = await askOllama(`Classify this import as JSON only: {"kind":"clients|jobs|invoices|remember|mixed"}. Text:\n${input.text.slice(0, 2000)}`, config);
         const parsed = JSON.parse(raw) as { kind?: ImportKind };
         return parsed.kind ?? mockAIProvider.classifyImportContent(input);
       }, () => mockAIProvider.classifyImportContent(input));
     },
     suggestImportColumnMapping(input) {
       return fallback(async () => {
-        const raw = await askOllama({ prompt: `Map these columns to safe app fields. Return JSON object only. Columns: ${input.columns.join(", ")}`, config, category: "fast_text", responseFormat: "json" });
+        const raw = await askOllama(`Map these columns to safe app fields. Return JSON object only. Columns: ${input.columns.join(", ")}`, config);
         const parsed = JSON.parse(raw) as Record<string, string>;
         return Object.keys(parsed).length ? parsed : mockAIProvider.suggestImportColumnMapping(input);
       }, () => mockAIProvider.suggestImportColumnMapping(input));
     },
     analyseBusinessHealth(input) {
-      return fallback(async () => askOllama({ prompt: `${businessContextPrompt(input)}\nGive a short business health analysis.`, config, category: "complex_reasoning", responseFormat: "text", allowSmartFallback: false }), () => mockAIProvider.analyseBusinessHealth(input));
+      return fallback(async () => askOllama(`${businessContextPrompt(input)}\nGive a short business health analysis.`, config), () => mockAIProvider.analyseBusinessHealth(input));
     },
     answerFromKnowledge(input) {
       return fallback(async () => {
         const fallbackResponse = await mockAIProvider.answerFromKnowledge(input);
-        const raw = await askOllama({ prompt: buildPrivateChatPrompt(input), config, category: "fast_text", responseFormat: "json" });
+        const raw = await askOllama(buildPrivateChatPrompt(input), config);
         return parseChatResponse(raw, fallbackResponse);
       }, () => mockAIProvider.answerFromKnowledge(input));
     }

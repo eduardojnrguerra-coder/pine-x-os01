@@ -34,7 +34,7 @@ export function isProductionEnvironment() {
 
 export const featureFlags: FeatureFlags = {
   enableAI: boolFlag("EXPO_PUBLIC_ENABLE_AI", true),
-  enableDirectOllamaDev: __DEV__ && boolFlag("EXPO_PUBLIC_ENABLE_DIRECT_OLLAMA_DEV", (processEnv?.EXPO_PUBLIC_AI_PROVIDER ?? extra.EXPO_PUBLIC_AI_PROVIDER) === "direct-ollama-dev"),
+  enableDirectOllamaDev: __DEV__ && boolFlag("EXPO_PUBLIC_ENABLE_DIRECT_OLLAMA_DEV", false),
   enableGatewayAI: boolFlag("EXPO_PUBLIC_ENABLE_GATEWAY_AI", true),
   enablePublicBusinessProfile: boolFlag("EXPO_PUBLIC_ENABLE_PUBLIC_BUSINESS_PROFILE", true),
   enableReferrals: boolFlag("EXPO_PUBLIC_ENABLE_REFERRALS", true),
@@ -53,16 +53,15 @@ export function isPrivateLanUrl(url = "") {
   return /localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.|10\.|172\.(1[6-9]|2\d|3[0-1])\./i.test(url);
 }
 
-export function productionSafetyChecks(config: { ollamaBaseUrl?: string; provider?: string }, options: { production?: boolean } = {}) {
-  const production = options.production ?? isProductionEnvironment();
+export function productionSafetyChecks(config: { ollamaBaseUrl?: string; provider?: string }) {
   const warnings: string[] = [];
-  if (production && config.provider === "direct-ollama-dev") {
+  if (isProductionEnvironment() && config.provider === "direct-ollama-dev") {
     warnings.push("Production must not use direct Ollama dev mode.");
   }
-  if (production && isPrivateLanUrl(config.ollamaBaseUrl)) {
+  if (isProductionEnvironment() && isPrivateLanUrl(config.ollamaBaseUrl)) {
     warnings.push("Production must not use direct Ollama LAN IPs.");
   }
-  if (production && featureFlags.enableDebugScreens) {
+  if (isProductionEnvironment() && featureFlags.enableDebugScreens) {
     warnings.push("Debug screens should be hidden in production.");
   }
   return warnings;

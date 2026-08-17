@@ -21,7 +21,6 @@ export type MonthlyUsage = {
   businessId?: string;
   monthKey: string;
   month?: string;
-  aiWeekKey?: string;
   jobsCreated: number;
   customersCreated: number;
   documentsCreated: number;

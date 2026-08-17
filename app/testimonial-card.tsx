@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Alert, Share, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { Button } from "@/src/components/Button";
-import { BusinessLogo } from "@/src/components/business/BusinessLogo";
 import { Card } from "@/src/components/Card";
 import { Field } from "@/src/components/Field";
 import { Screen } from "@/src/components/Screen";
@@ -35,7 +34,6 @@ export default function TestimonialCard() {
         <Field label="Short review" value={review} multiline onChangeText={setReview} style={styles.textArea} />
         <Field label="Service type" value={serviceType} onChangeText={setServiceType} />
         <View style={styles.previewCard}>
-          <BusinessLogo logo={state.profile.businessLogo} businessName={businessName} variant="square" size={52} background="dark" showFallback={false} />
           <Text tone="label" style={styles.lightLabel}>{serviceType || "Completed job"}</Text>
           <Text tone="headline" style={styles.lightText}>"{review || "Great service and professional work."}"</Text>
           <Text style={styles.lightText}>- {customerFirstName || "Customer"}</Text>

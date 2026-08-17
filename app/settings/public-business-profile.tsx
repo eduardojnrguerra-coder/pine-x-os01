@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { Alert, Linking, Share, StyleSheet, Switch, View } from "react-native";
+import { Alert, Image, Linking, Share, StyleSheet, Switch, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { Button } from "@/src/components/Button";
-import { BusinessLogo } from "@/src/components/business/BusinessLogo";
 import { Card } from "@/src/components/Card";
 import { Field } from "@/src/components/Field";
 import { HelpIcon } from "@/src/components/help/HelpIcon";
@@ -12,7 +12,6 @@ import { Text } from "@/src/components/Text";
 import { trackGrowthEvent } from "@/src/lib/analytics/growthEvents";
 import { canRemoveBranding } from "@/src/lib/billing/usageLimits";
 import { bookingRequestShareMessage, mergePublicProfileWithBusinessProfile, publicProfileShareMessage, publicProfileUrl, slugifyBusinessName } from "@/src/lib/growth/publicBusinessProfile";
-import { syncPublicBusinessProfile } from "@/src/lib/supabase/sync";
 import { useApp } from "@/src/state/AppContext";
 import { colors, spacing } from "@/src/theme";
 
@@ -24,6 +23,7 @@ export default function PublicBusinessProfileScreen() {
     [state.businessId, state.currentUser.id, state.profile, state.publicBusinessProfile]
   );
   const [businessName, setBusinessName] = useState(profile.businessName);
+  const [logoUri, setLogoUri] = useState(profile.logoUri ?? "");
   const [description, setDescription] = useState(profile.description);
   const [servicesText, setServicesText] = useState(profile.services.join(", "));
   const [areaServed, setAreaServed] = useState(profile.areaServed);
@@ -41,7 +41,7 @@ export default function PublicBusinessProfileScreen() {
   const shareProfile = {
     ...profile,
     businessName,
-    logoUri: profile.logoUri,
+    logoUri,
     description,
     services,
     areaServed,
@@ -55,10 +55,26 @@ export default function PublicBusinessProfileScreen() {
     brandingEnabled: isPaidPlan ? brandingEnabled : true
   };
 
-  async function saveProfile() {
-    const savedProfile = {
+  async function chooseLogo() {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert("Gallery not allowed", "You can still publish your business profile without a logo.");
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8
+    });
+    if (result.canceled || !result.assets.length) return;
+    setLogoUri(result.assets[0].uri);
+  }
+
+  function saveProfile() {
+    updatePublicBusinessProfile({
       businessName: businessName.trim() || "My Business",
-      logoUri: profile.logoUri,
+      logoUri: logoUri || undefined,
       description: description.trim(),
       services,
       areaServed: areaServed.trim(),
@@ -70,13 +86,9 @@ export default function PublicBusinessProfileScreen() {
       slug: slugifyBusinessName(slug || businessName),
       isPublished,
       brandingEnabled: isPaidPlan ? brandingEnabled : true
-    };
-    updatePublicBusinessProfile({
-      ...savedProfile
     });
     trackGrowthEvent("business_card_created", { screen: "public_business_profile", plan: state.currentPlan }).catch(() => undefined);
-    const result = await syncPublicBusinessProfile({ ...profile, ...savedProfile, userId: state.currentUser.id, businessId: state.businessId });
-    Alert.alert("Profile saved", result.ok ? "Your public business profile is saved and ready for cloud publishing." : "Your public business profile is saved on this phone. Cloud publishing will sync when Supabase is configured.");
+    Alert.alert("Profile saved", "Your public business profile is saved on this phone.");
   }
 
   function shareNative(target: "business_card" | "booking_link" = "business_card") {
@@ -141,14 +153,8 @@ export default function PublicBusinessProfileScreen() {
           <Text tone="title">Business card details</Text>
           <HelpIcon articleId="public_business_profile" />
         </View>
-        <View style={styles.logoRow}>
-          <BusinessLogo logo={state.profile.businessLogo} businessName={businessName} variant="square" size={86} background="light" />
-          <View style={styles.grow}>
-            <Text>{state.profile.businessLogo ? "Logo ready" : "No logo added yet"}</Text>
-            <Text tone="muted">Use Business Profile to add, preview, adjust or replace your logo.</Text>
-          </View>
-        </View>
-        <Button title={state.profile.businessLogo ? "Change Logo" : "Add Logo"} icon="image-outline" variant="secondary" onPress={() => router.push("/settings/business-details" as never)} />
+        <Button title={logoUri ? "Change Logo" : "Add Logo"} icon="image-outline" variant="secondary" onPress={chooseLogo} />
+        {logoUri ? <Image source={{ uri: logoUri }} style={styles.logoPreview} /> : null}
         <Field label="Business name" value={businessName} onChangeText={(value) => {
           setBusinessName(value);
           if (!slug || slug === slugifyBusinessName(businessName)) setSlug(slugifyBusinessName(value));
@@ -189,7 +195,7 @@ export default function PublicBusinessProfileScreen() {
         <Text tone="title">Share business card</Text>
         <Button title="Save Profile" icon="save-outline" onPress={saveProfile} />
         <Button title="Preview Profile" icon="eye-outline" variant="secondary" onPress={() => {
-          saveProfile().catch(() => undefined);
+          saveProfile();
           router.push("/settings/public-business-profile-preview" as never);
         }} />
         <Button title="Copy Link" icon="copy-outline" variant="secondary" onPress={copyLink} />
@@ -229,10 +235,11 @@ const styles = StyleSheet.create({
   grow: {
     flex: 1
   },
-  logoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md
+  logoPreview: {
+    width: 96,
+    height: 96,
+    borderRadius: 8,
+    backgroundColor: colors.soft
   },
   textArea: {
     minHeight: 104,

@@ -1,7 +1,6 @@
 import { aiConfig } from "@/src/lib/ai/providers";
 import { getAIStatus, setAIStatus } from "@/src/lib/ai/status";
-import { getModelForTask, getOllamaModelAvailability, routeOllamaRequest } from "@/src/lib/ai/modelRouter";
-import { AIModelTaskCategory, OllamaHealthResult } from "@/src/types/ai";
+import { OllamaHealthResult } from "@/src/types/ai";
 
 type GatewayStatusResponse = {
   ok?: boolean;
@@ -63,11 +62,6 @@ function result(input: Partial<OllamaHealthResult>): OllamaHealthResult {
     gatewayUrl: input.gatewayUrl ?? aiConfig.gatewayUrl,
     baseUrl: __DEV__ ? input.baseUrl ?? aiConfig.ollamaBaseUrl : "",
     model: input.model ?? aiConfig.ollamaModel,
-    selectedModel: input.selectedModel ?? input.model ?? aiConfig.ollamaModel,
-    fastModel: input.fastModel ?? aiConfig.fastModel,
-    smartModel: input.smartModel ?? aiConfig.smartModel,
-    visionModel: input.visionModel ?? aiConfig.visionModel,
-    taskCategory: input.taskCategory,
     reachable: Boolean(input.reachable),
     gatewayReachable: input.gatewayReachable,
     ollamaReachable: input.ollamaReachable,
@@ -78,9 +72,6 @@ function result(input: Partial<OllamaHealthResult>): OllamaHealthResult {
     modeLabel: input.modeLabel ?? (provider === "gateway" && ok ? "Pine X AI connected" : provider === "direct-ollama-dev" && ok ? "Direct Ollama dev mode" : provider === "mock" ? "Demo AI" : "AI unavailable"),
     models: input.models,
     response: input.response,
-    fastModelAvailable: input.fastModelAvailable,
-    smartModelAvailable: input.smartModelAvailable,
-    visionModelAvailable: input.visionModelAvailable,
     fallbackUsed: input.fallbackUsed
   };
 }
@@ -93,14 +84,6 @@ function applyStatus(health: OllamaHealthResult) {
     gatewayUrl: health.gatewayUrl,
     baseUrl: __DEV__ ? health.baseUrl : undefined,
     model: health.model,
-    fastModel: health.fastModel,
-    smartModel: health.smartModel,
-    visionModel: health.visionModel,
-    selectedModel: health.selectedModel,
-    selectedTaskCategory: health.taskCategory,
-    fastModelAvailable: health.fastModelAvailable,
-    smartModelAvailable: health.smartModelAvailable,
-    visionModelAvailable: health.visionModelAvailable,
     reachable: health.reachable,
     gatewayReachable: health.gatewayReachable,
     ollamaReachable: health.ollamaReachable,
@@ -252,17 +235,11 @@ export async function getOllamaModels(): Promise<OllamaHealthResult> {
     const data = (await response.json()) as OllamaTagsResponse;
     const models = (data.models ?? []).map((model) => model.name ?? model.model ?? "").filter(Boolean);
     const modelAvailable = models.some((model) => model === aiConfig.ollamaModel || model.startsWith(`${aiConfig.ollamaModel}:`));
-    const fastModelAvailable = models.some((model) => model === aiConfig.fastModel || model.startsWith(`${aiConfig.fastModel}:`));
-    const smartModelAvailable = models.some((model) => model === aiConfig.smartModel || model.startsWith(`${aiConfig.smartModel}:`));
-    const visionModelAvailable = models.some((model) => model === aiConfig.visionModel || model.startsWith(`${aiConfig.visionModel}:`));
     const health = result({
       provider: "direct-ollama-dev",
       reachable: true,
       ollamaReachable: true,
       modelAvailable,
-      fastModelAvailable,
-      smartModelAvailable,
-      visionModelAvailable,
       responseTimeMs: now() - startedAt,
       models,
       modeLabel: modelAvailable ? "Direct Ollama dev mode" : "AI unavailable",
@@ -333,57 +310,6 @@ export async function testOllamaGenerate(prompt = "Reply with only the word conn
   }
 }
 
-export async function testDirectOllamaRoutedModel(input: {
-  category: AIModelTaskCategory;
-  prompt: string;
-  responseFormat?: "json" | "text";
-}): Promise<OllamaHealthResult> {
-  const startedAt = now();
-  if (aiConfig.provider !== "direct-ollama-dev" || !__DEV__) return directOllamaBlocked(startedAt);
-  try {
-    const availability = await getOllamaModelAvailability(aiConfig);
-    const selectedModel = getModelForTask(input.category, aiConfig);
-    const routed = await routeOllamaRequest({
-      category: input.category,
-      prompt: input.prompt,
-      responseFormat: input.responseFormat ?? "text",
-      allowSmartFallback: input.category !== "vision_analysis"
-    }, aiConfig);
-    const health = result({
-      provider: "direct-ollama-dev",
-      model: selectedModel,
-      selectedModel: routed.model,
-      taskCategory: input.category,
-      reachable: true,
-      ollamaReachable: true,
-      modelAvailable: true,
-      generateWorks: Boolean(routed.content),
-      responseTimeMs: routed.durationMs || now() - startedAt,
-      response: stripThinking(routed.content),
-      models: availability.models,
-      fastModelAvailable: availability.fastModelAvailable,
-      smartModelAvailable: availability.smartModelAvailable,
-      visionModelAvailable: availability.visionModelAvailable,
-      modeLabel: "Direct Ollama dev mode",
-      fallbackUsed: routed.fallbackUsed
-    });
-    applyStatus(health);
-    return health;
-  } catch (error) {
-    const health = result({
-      provider: "direct-ollama-dev",
-      reachable: false,
-      ollamaReachable: false,
-      responseTimeMs: now() - startedAt,
-      error: friendlyError(error),
-      modeLabel: "AI unavailable",
-      fallbackUsed: true
-    });
-    applyStatus(health);
-    return health;
-  }
-}
-
 export async function checkOllamaConnection(): Promise<OllamaHealthResult> {
   return testOllamaGenerate();
 }
@@ -395,14 +321,6 @@ export function getAIProviderStatus() {
     gatewayUrl: status.gatewayUrl ?? aiConfig.gatewayUrl,
     baseUrl: __DEV__ ? status.baseUrl ?? aiConfig.ollamaBaseUrl : "",
     model: status.model ?? aiConfig.ollamaModel,
-    fastModel: status.fastModel ?? aiConfig.fastModel,
-    smartModel: status.smartModel ?? aiConfig.smartModel,
-    visionModel: status.visionModel ?? aiConfig.visionModel,
-    selectedModel: status.selectedModel,
-    selectedTaskCategory: status.selectedTaskCategory,
-    fastModelAvailable: Boolean(status.fastModelAvailable),
-    smartModelAvailable: Boolean(status.smartModelAvailable),
-    visionModelAvailable: Boolean(status.visionModelAvailable),
     reachable: Boolean(status.reachable),
     gatewayReachable: Boolean(status.gatewayReachable),
     ollamaReachable: Boolean(status.ollamaReachable),

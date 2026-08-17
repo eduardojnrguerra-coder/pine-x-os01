@@ -7,12 +7,6 @@ import type { RememberItem } from "@/src/types/remember";
 export type AIProviderType = "mock" | "direct-ollama-dev" | "gateway";
 export type AIRole = "system" | "user" | "assistant";
 export type AITaskType = "chat" | "summarise" | "draft_message" | "extract_job" | "knowledge";
-export type AIModelTaskCategory =
-  | "fast_text"
-  | "structured_extraction"
-  | "complex_reasoning"
-  | "vision_analysis"
-  | "deterministic_no_ai";
 export type AssistantResponseStyle = "friendly" | "professional" | "short" | "detailed";
 export type AssistantLanguage = "English" | "Afrikaans later";
 export type AssistantBusinessTone = "friendly" | "professional" | "direct" | "premium";
@@ -36,10 +30,6 @@ export type BusinessAIConfig = {
   gatewayUrl: string;
   ollamaBaseUrl: string;
   ollamaModel: string;
-  fastModel: string;
-  smartModel: string;
-  visionModel: string;
-  timeoutMs: number;
 };
 
 export type TodaySummary = {
@@ -131,14 +121,6 @@ export type AIStatus = {
   gatewayUrl?: string;
   baseUrl?: string;
   model?: string;
-  fastModel?: string;
-  smartModel?: string;
-  visionModel?: string;
-  selectedModel?: string;
-  selectedTaskCategory?: AIModelTaskCategory;
-  fastModelAvailable?: boolean;
-  smartModelAvailable?: boolean;
-  visionModelAvailable?: boolean;
   reachable?: boolean;
   gatewayReachable?: boolean;
   ollamaReachable?: boolean;
@@ -160,14 +142,6 @@ export type OllamaHealthResult = {
   gatewayUrl?: string;
   baseUrl: string;
   model: string;
-  taskCategory?: AIModelTaskCategory;
-  selectedModel?: string;
-  fastModel?: string;
-  smartModel?: string;
-  visionModel?: string;
-  fastModelAvailable?: boolean;
-  smartModelAvailable?: boolean;
-  visionModelAvailable?: boolean;
   reachable: boolean;
   gatewayReachable?: boolean;
   ollamaReachable?: boolean;

@@ -28,14 +28,8 @@ export function Button({ title, onPress, icon, variant = "primary", size = "larg
       }}
       style={({ pressed }) => [styles.base, styles[size], styles[variant], pressed && styles.pressed, inactive && styles.disabled, style]}
     >
-      {icon ? <Ionicons name={loading ? "hourglass-outline" : icon} size={size === "small" ? 16 : 19} color={variant === "primary" || variant === "danger" || variant === "success" ? colors.surface : colors.forest} style={styles.icon} /> : null}
-      <Text
-        numberOfLines={2}
-        ellipsizeMode="tail"
-        style={[styles.text, size === "small" && styles.smallText, variant === "primary" || variant === "danger" || variant === "success" ? styles.primaryText : styles.secondaryText]}
-      >
-        {loading ? "Saving..." : title}
-      </Text>
+      {icon ? <Ionicons name={loading ? "hourglass-outline" : icon} size={size === "small" ? 16 : 19} color={variant === "primary" || variant === "danger" || variant === "success" ? colors.surface : colors.forest} /> : null}
+      <Text style={[styles.text, size === "small" && styles.smallText, variant === "primary" || variant === "danger" || variant === "success" ? styles.primaryText : styles.secondaryText]}>{loading ? "Saving..." : title}</Text>
     </Pressable>
   );
 }
@@ -47,11 +41,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: spacing.xs,
     paddingHorizontal: spacing.md,
-    borderRadius: 8,
-    maxWidth: "100%"
-  },
-  icon: {
-    flexShrink: 0
+    borderRadius: 8
   },
   large: {
     minHeight: 58,
@@ -93,11 +83,8 @@ const styles = StyleSheet.create({
     opacity: 0.55
   },
   text: {
-    flexShrink: 1,
-    minWidth: 0,
     fontSize: 16,
-    fontWeight: "900",
-    textAlign: "center"
+    fontWeight: "900"
   },
   smallText: {
     fontSize: 13

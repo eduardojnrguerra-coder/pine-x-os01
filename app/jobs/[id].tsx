@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Image, Linking, Pressable, Share, StyleSheet, View } from "react-native";
-import * as ImagePicker from "expo-image-picker";
+import { Alert, Linking, Pressable, StyleSheet, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Badge } from "@/src/components/Badge";
 import { Button } from "@/src/components/Button";
@@ -11,8 +10,6 @@ import { Screen } from "@/src/components/Screen";
 import { Text } from "@/src/components/Text";
 import { getBusinessPack } from "@/src/businessPacks";
 import { trackEvent } from "@/src/lib/analytics/analytics";
-import { buildJobShareMessage, createPortalToken, publicJobUrl } from "@/src/lib/customerPortal";
-import { copyTextToClipboard } from "@/src/lib/clipboard";
 import { removeCalendarEvent, updateCalendarEvent } from "@/src/lib/integrations/calendar";
 import { useApp } from "@/src/state/AppContext";
 import { colors, spacing } from "@/src/theme";
@@ -38,11 +35,9 @@ function fallbackChecklist(job: Job): JobChecklistItem[] {
   }));
 }
 
-type PhotoKind = "before" | "during" | "after";
-
 export default function JobDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { state, updateJobStatus, updateJob, saveCustomerPortalLink } = useApp();
+  const { state, updateJobStatus, updateJob } = useApp();
   const [noteText, setNoteText] = useState("");
   const job = state.jobs.find((item) => item.id === id);
   const customer = state.customers.find((item) => item.id === job?.customerId);
@@ -172,32 +167,6 @@ export default function JobDetail() {
     setNoteText("");
   }
 
-  async function addPhoto(kind: PhotoKind) {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert("Gallery not allowed", "You can still use the job without photos. Allow photo access later if you want before and after pictures.");
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.75,
-      allowsMultipleSelection: false
-    });
-    if (result.canceled || !result.assets.length) return;
-    const uri = result.assets[0].uri;
-    const currentPhotos = currentJob.photos ?? { before: [], during: [], after: [] };
-    const nextPhotos = {
-      ...currentPhotos,
-      [kind]: [...(currentPhotos[kind] ?? []), uri]
-    };
-    updateJob(currentJob.id, {
-      photos: nextPhotos,
-      latestUpdate: `${kind === "before" ? "Before" : kind === "during" ? "During" : "After"} photo added.`,
-      latestUpdateAt: new Date().toISOString(),
-      activityLog: [...(currentJob.activityLog ?? []), { id: `a-${Date.now()}`, text: `${kind} photo added`, createdAt: new Date().toISOString() }]
-    });
-  }
-
   function rememberRoute(type: string, title: string, description: string, price?: number) {
     const params = new URLSearchParams({
       jobId: currentJob.id,
@@ -208,28 +177,6 @@ export default function JobDetail() {
     });
     if (typeof price === "number" && price > 0) params.set("price", String(price));
     router.push(`/remember/add?${params.toString()}` as never);
-  }
-
-  function getOrCreateJobPortalLink() {
-    const existing = state.customerPortalLinks.find((link) => link.jobId === currentJob.id && link.type === "job" && link.status === "active");
-    if (existing) return existing;
-    return saveCustomerPortalLink({
-      customerId: currentJob.customerId,
-      jobId: currentJob.id,
-      type: "job",
-      token: createPortalToken("job")
-    });
-  }
-
-  function shareJobPortalLink() {
-    const link = getOrCreateJobPortalLink();
-    const message = buildJobShareMessage({ businessName: state.profile.businessName || state.publicBusinessProfile.businessName, job: currentJob, customer, token: link.token });
-    Share.share({ message }).catch(() => undefined);
-  }
-
-  function copyJobPortalLink() {
-    const link = getOrCreateJobPortalLink();
-    copyTextToClipboard("Job link", publicJobUrl(link.token));
   }
 
   return (
@@ -410,9 +357,9 @@ export default function JobDetail() {
 
       <Card>
         <Text tone="title">Photos</Text>
-        <PhotoSlot title="Before photos" button="Add before photo" photos={currentJob.photos?.before ?? []} onAdd={() => addPhoto("before")} />
-        <PhotoSlot title="During photos" button="Add during photo" photos={currentJob.photos?.during ?? []} onAdd={() => addPhoto("during")} />
-        <PhotoSlot title="After photos" button="Add after photo" photos={currentJob.photos?.after ?? []} onAdd={() => addPhoto("after")} />
+        <PhotoSlot title="Before photos" button="Add before photo" />
+        <PhotoSlot title="During photos" button="Add during photo" />
+        <PhotoSlot title="After photos" button="Add after photo" />
       </Card>
 
       <Card>
@@ -436,14 +383,6 @@ export default function JobDetail() {
             </>
           ) : <Button title="Add to Calendar" icon="calendar-outline" variant="secondary" onPress={() => router.push("/settings/calendar-sync" as never)} />}
         </View>
-      </Card>
-
-      <Card>
-        <Text tone="title">Customer View</Text>
-        <Text tone="muted">Preview or share the customer-facing job page. Internal notes and private job notes are hidden.</Text>
-        <Button title="Preview Customer View" icon="eye-outline" onPress={() => router.push(`/portal/job/${currentJob.id}` as never)} />
-        <Button title="Share Job Link" icon="share-outline" variant="secondary" onPress={shareJobPortalLink} />
-        <Button title="Copy Job Link" icon="copy-outline" variant="secondary" onPress={copyJobPortalLink} />
       </Card>
 
       <PineXAutomationPrompt
@@ -479,16 +418,11 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-function PhotoSlot({ title, button, photos, onAdd }: { title: string; button: string; photos: string[]; onAdd: () => void }) {
+function PhotoSlot({ title, button }: { title: string; button: string }) {
   return (
     <View style={styles.photoSlot}>
       <Text>{title}</Text>
-      {photos.length ? (
-        <View style={styles.photoGrid}>
-          {photos.map((uri) => <Image key={uri} source={{ uri }} style={styles.photoThumb} />)}
-        </View>
-      ) : <Text tone="muted">No photos yet.</Text>}
-      <Button title={button} icon="camera-outline" variant="secondary" size="normal" onPress={onAdd} />
+      <Button title={button} icon="camera-outline" variant="secondary" size="normal" onPress={() => Alert.alert("Photo placeholder", "Photo upload can be connected here.")} />
     </View>
   );
 }
@@ -575,17 +509,6 @@ const styles = StyleSheet.create({
     borderStyle: "dashed",
     borderColor: colors.border,
     backgroundColor: colors.background
-  },
-  photoGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.sm
-  },
-  photoThumb: {
-    width: 86,
-    height: 86,
-    borderRadius: 12,
-    backgroundColor: colors.soft
   },
   timelineRow: {
     flexDirection: "row",

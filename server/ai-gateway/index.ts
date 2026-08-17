@@ -10,13 +10,20 @@ import type { GatewayIntent, GatewayStructuredResponse } from "./types";
 
 const PORT = Number(process.env.PORT ?? 8787);
 
+function resolveAllowedOrigin() {
+  if (process.env.ALLOWED_ORIGIN) return process.env.ALLOWED_ORIGIN;
+  return process.env.NODE_ENV === "production" ? undefined : "*";
+}
+
 function send(response: ServerResponse, status: number, payload: Record<string, unknown>) {
-  response.writeHead(status, {
+  const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    "Access-Control-Allow-Origin": process.env.ALLOWED_ORIGIN ?? "*",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
-  });
+  };
+  const allowedOrigin = resolveAllowedOrigin();
+  if (allowedOrigin) headers["Access-Control-Allow-Origin"] = allowedOrigin;
+  response.writeHead(status, headers);
   response.end(JSON.stringify(payload));
 }
 
